@@ -308,12 +308,25 @@ export function buildMasterLoginMessage(params: { email: string; ip: string; use
 }
 
 /** Alerta quando alguém entra no deployment de um restaurante pelo Modo Suporte (chamado por masterPanel/support.ts). */
-export function buildSupportEntryMessage(params: { adminEmail: string; restaurantName: string; restaurantId: number; ip: string }): string {
+export function buildSupportEntryMessage(params: { adminEmail: string; restaurantName: string; restaurantId: number; ip: string; reason: string; mode: "leitura" | "alteracao" }): string {
   return [
     "🛟 <b>Modo Suporte iniciado</b>",
     `Conta: ${escapeHtml(params.adminEmail)}`,
     `Restaurante: <b>${escapeHtml(params.restaurantName)}</b> (#${params.restaurantId})`,
+    `Modo: <b>${params.mode === "alteracao" ? "alteração liberada" : "somente leitura"}</b>`,
+    `Motivo: ${escapeHtml(params.reason.slice(0, 200))}`,
     `IP: ${escapeHtml(params.ip)}`,
+    `Horário: ${escapeHtml(formatAlertTime())}`,
+  ].join("\n");
+}
+
+/** Alteração liberada no meio de uma sessão de suporte que abriu em somente leitura (chamado por masterPanel/support.ts). */
+export function buildSupportModeChangedMessage(params: { adminEmail: string; restaurantName: string; restaurantId: number; reason: string }): string {
+  return [
+    "🛟 <b>Modo Suporte: alteração liberada</b>",
+    `Conta: ${escapeHtml(params.adminEmail)}`,
+    `Restaurante: <b>${escapeHtml(params.restaurantName)}</b> (#${params.restaurantId})`,
+    `Motivo: ${escapeHtml(params.reason.slice(0, 200))}`,
     `Horário: ${escapeHtml(formatAlertTime())}`,
   ].join("\n");
 }

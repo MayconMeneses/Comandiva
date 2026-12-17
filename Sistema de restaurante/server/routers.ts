@@ -28,7 +28,7 @@ export const appRouter = router({
         return { ...opts.ctx.user, permissions };
       }
       if (!opts.ctx.supportSession) return null;
-      const { restaurantName, platformAdminEmail, expiresAt } = opts.ctx.supportSession;
+      const { restaurantName, platformAdminEmail, expiresAt, mode } = opts.ctx.supportSession;
       return {
         role: "admin" as const,
         name: `Suporte (${platformAdminEmail})`,
@@ -36,6 +36,7 @@ export const appRouter = router({
         viaSupportSession: true as const,
         supportRestaurantName: restaurantName,
         supportExpiresAt: expiresAt,
+        supportMode: mode,
         permissions: [...GRANTABLE_STAFF_AREAS],
       };
     }),

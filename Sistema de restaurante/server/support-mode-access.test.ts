@@ -48,10 +48,23 @@ vi.mock("./db", () => ({
   deleteRestaurantAccessAccount: vi.fn(),
 }));
 
+// Toda alteração em Modo Suporte é registrada no Master antes (support.logWrite): o teste
+// aponta para um Master fictício e responde pelo fetch.
+vi.mock("./_core/env", async importOriginal => {
+  const original = await importOriginal<typeof import("./_core/env")>();
+  return { ENV: { ...original.ENV, saasCoreUrl: "https://master.exemplo.test", saasCoreApiKey: "rk_live_teste" } };
+});
+const fetchMock = vi.fn();
+vi.stubGlobal("fetch", fetchMock);
+function masterAnswers(data: unknown) {
+  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ result: { data } }) });
+}
+
 import { appRouter } from "./routers";
 
 const now = Date.now();
-const SUPPORT_SESSION = { supportSessionId: 1, restaurantName: "Comandiva (teste)", platformAdminEmail: "dono@plataforma.com", expiresAt: now + 60_000 };
+const SUPPORT_SESSION = { supportSessionId: 1, restaurantName: "Comandiva (teste)", platformAdminEmail: "dono@plataforma.com", expiresAt: now + 60_000, mode: "alteracao" as const };
+const READ_ONLY_SESSION = { ...SUPPORT_SESSION, mode: "leitura" as const };
 const REAL_ADMIN = { id: 7, role: "admin", name: "Dono", username: "dono", email: "dono@mmsystemcreator.com" } as unknown as TrpcContext["user"];
 
 function contextWith(overrides: { user?: TrpcContext["user"]; supportSession?: TrpcContext["supportSession"] }): TrpcContext {
@@ -64,6 +77,8 @@ const anonymousContext = contextWith({});
 describe("Modo Suporte — leitura e escrita liberadas, exceto credenciais/pagamento", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchMock.mockReset();
+    masterAnswers({ accepted: true });
     mocks.listTablesWithOpenSessions.mockResolvedValue([{ id: 1, label: "01" }]);
   });
 
@@ -88,13 +103,56 @@ describe("Modo Suporte — leitura e escrita liberadas, exceto credenciais/pagam
     await expect(caller.admin.customers({ limit: 10 })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("sessão de suporte AGORA consegue escrever numa mutation comum (setProductAvailability)", async () => {
-    const whereMock = vi.fn();
+  it("sessão de suporte em alteração escreve numa mutation comum, registrando no Master ANTES e sem texto livre", async () => {
+    const order: string[] = [];
+    const whereMock = vi.fn(() => { order.push("db"); });
     mocks.getDb.mockResolvedValue({ update: vi.fn(() => ({ set: vi.fn(() => ({ where: whereMock })) })) });
+    fetchMock.mockImplementation(async () => { order.push("logWrite"); return { ok: true, json: async () => ({ result: { data: { accepted: true } } }) }; });
 
     const caller = appRouter.createCaller(supportOnlyContext);
     await expect(caller.admin.setProductAvailability({ productId: 1, available: false })).resolves.toEqual({ success: true });
-    expect(whereMock).toHaveBeenCalled();
+    expect(order).toEqual(["logWrite", "db"]);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://master.exemplo.test/api/trpc/support.logWrite");
+    expect(JSON.parse(String(init.body))).toEqual({
+      supportSessionId: 1,
+      procedurePath: "admin.setProductAvailability",
+      summary: { fields: ["productId", "available"], ids: { productId: 1 }, codes: {}, flags: { available: false } },
+    });
+  });
+
+  it("sessão em somente leitura: a mutation é recusada sem tocar no banco nem chamar o Master", async () => {
+    const caller = appRouter.createCaller(contextWith({ supportSession: READ_ONLY_SESSION }));
+    await expect(caller.admin.setProductAvailability({ productId: 1, available: false })).rejects.toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining("somente leitura") });
+    expect(mocks.getDb).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("Master recusa o registro (modo leitura ou sessão encerrada): nada é alterado", async () => {
+    for (const reason of ["modo_leitura", "sessao_inativa"]) {
+      vi.clearAllMocks();
+      masterAnswers({ accepted: false, reason });
+      const caller = appRouter.createCaller(supportOnlyContext);
+      await expect(caller.admin.setProductAvailability({ productId: 1, available: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(mocks.getDb).not.toHaveBeenCalled();
+    }
+  });
+
+  it("falha fechada: Master fora do ar ou com erro HTTP impede a alteração", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    const caller = appRouter.createCaller(supportOnlyContext);
+    await expect(caller.admin.setProductAvailability({ productId: 1, available: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+    await expect(caller.admin.setProductAvailability({ productId: 1, available: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("login real nunca passa pelo registro de suporte", async () => {
+    const whereMock = vi.fn();
+    mocks.getDb.mockResolvedValue({ update: vi.fn(() => ({ set: vi.fn(() => ({ where: whereMock })) })) });
+    const caller = appRouter.createCaller(contextWith({ user: REAL_ADMIN, supportSession: SUPPORT_SESSION }));
+    await expect(caller.admin.setProductAvailability({ productId: 1, available: false })).resolves.toEqual({ success: true });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("contexto anônimo continua rejeitado na mesma mutation", async () => {

@@ -5,8 +5,8 @@ import { ZodError } from "zod";
 import { getStaffPermissionsByUserId } from "../db/users";
 import { sendOwnerAlert } from "./alerts";
 import type { TrpcContext } from "./context";
-import { ENV } from "./env";
 import { getLicenseSnapshot, type FeatureId } from "./license";
+import { registerSupportWriteOrThrow } from "./supportWrite";
 import type { StaffPermissionArea } from "./permissions";
 
 export type FeatureLockedInfo = { featureId: FeatureId; requiredPlanKey: string | null; requiredPlanName: string | null };
@@ -101,24 +101,15 @@ export const adminOnlyProcedure = t.procedure.use(
   }),
 );
 
-// Reporta pro saas-core (best-effort) toda mutation feita sob uma sessão de
-// suporte — nunca sob login real, e nunca deixa uma falha de rede derrubar a
-// mutation em si. Ver saas-core/server/routers/support.ts::logWrite.
-function reportSupportWrite(procedurePath: string, supportSession: NonNullable<TrpcContext["supportSession"]>) {
-  if (!ENV.saasCoreUrl || !ENV.saasCoreApiKey) return;
-  fetch(`${ENV.saasCoreUrl.replace(/\/+$/, "")}/api/trpc/support.logWrite`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ENV.saasCoreApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ supportSessionId: supportSession.supportSessionId, procedurePath }),
-  }).catch(() => {});
-}
-
-const auditSupportWrite = t.middleware(async ({ ctx, next, path, type }) => {
-  const result = await next();
-  if (result.ok && type === "mutation" && !ctx.user && ctx.supportSession) {
-    reportSupportWrite(path, ctx.supportSession);
+// Toda mutation feita sob uma sessão de suporte (nunca sob login real) é
+// registrada no Master ANTES de executar e só executa se ele aceitar: respeita o
+// modo "leitura" e não altera nada sem registro. Ver server/_core/supportWrite.ts
+// e Master/server/routers/support.ts::logWrite.
+const auditSupportWrite = t.middleware(async ({ ctx, next, path, type, getRawInput }) => {
+  if (type === "mutation" && !ctx.user && ctx.supportSession) {
+    await registerSupportWriteOrThrow(path, await getRawInput(), ctx.supportSession);
   }
-  return result;
+  return next();
 });
 
 /**

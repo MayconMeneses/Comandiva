@@ -19,6 +19,7 @@ const Equipe = lazy(() => import("./pages/Equipe"));
 const Login = lazy(() => import("./pages/Login"));
 const Manutencao = lazy(() => import("./pages/Manutencao"));
 const Plans = lazy(() => import("./pages/Plans"));
+const Saude = lazy(() => import("./pages/Saude"));
 const Seguranca = lazy(() => import("./pages/Seguranca"));
 const RestaurantDetail = lazy(() => import("./pages/RestaurantDetail"));
 const RestaurantList = lazy(() => import("./pages/RestaurantList"));
@@ -56,6 +57,7 @@ export default function App() {
         <Route path="/auditoria" component={AuditLog} />
         <Route path="/equipe" component={Equipe} />
         <Route path="/manutencao" component={Manutencao} />
+        <Route path="/saude" component={Saude} />
         <Route path="/aparencia" component={Aparencia} />
         <Route path="/seguranca" component={Seguranca} />
         <Route component={NotFound} />

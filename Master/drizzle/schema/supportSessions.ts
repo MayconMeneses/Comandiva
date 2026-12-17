@@ -1,5 +1,9 @@
 import { bigint, index, int, mysqlTable, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
+/** "leitura" só consulta; "alteracao" também executa mutations (cada uma registrada antes de rodar). */
+export const SUPPORT_MODES = ["leitura", "alteracao"] as const;
+export type SupportMode = (typeof SUPPORT_MODES)[number];
+
 /**
  * Ciclo de vida de um handoff de Modo Suporte: o Painel Master emite (issued),
  * o deployment do restaurante resgata uma única vez (used) e, mais tarde,
@@ -24,6 +28,11 @@ export const supportSessions = mysqlTable(
     // na emissão porque, no resgate/término, ctx.req.ip já é o IP do SERVIDOR
     // do restaurante chamando de volta, não mais o do admin.
     issuedFromIp: varchar("issuedFromIp", { length: 64 }),
+    // Modo da sessão: "leitura" por padrão; "alteracao" só quando o operador marca ao abrir
+    // (ou libera depois, com novo registro na auditoria). Fonte da verdade do modo.
+    mode: varchar("mode", { length: 16 }).$type<SupportMode>().notNull().default("leitura"),
+    // Motivo informado ao abrir (10 a 200 caracteres). Fica na auditoria e no alerta do Telegram.
+    reason: varchar("reason", { length: 200 }),
   },
   table => [
     uniqueIndex("support_sessions_token_hash_unique").on(table.tokenHash),

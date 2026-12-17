@@ -1,14 +1,25 @@
-import { PanelLayout } from "@/components/PanelLayout";
+import { firstAllowedPath, PanelLayout } from "@/components/PanelLayout";
 import { StatTile } from "@/components/ui/StatTile";
+import { usePlatformAuth } from "@/hooks/usePlatformAuth";
 import { trpc } from "@/lib/trpc";
+import { useEffect } from "react";
+import { useLocation } from "wouter";
 
 const money = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
 
 const shortDate = (ms: number) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(new Date(ms));
 
 export default function Dashboard() {
-  const summary = trpc.masterPanel.dashboard.summary.useQuery();
-  const siteStats = trpc.masterPanel.dashboard.siteStats.useQuery();
+  // O Dashboard mostra números de cobrança: o servidor exige a área "billing".
+  // Quem não tem essa área cai na primeira página do menu que pode abrir, sem chamar o servidor à toa.
+  const { admin } = usePlatformAuth();
+  const [, setLocation] = useLocation();
+  const canSeeDashboard = Boolean(admin?.permissions.includes("billing"));
+  useEffect(() => {
+    if (admin && !admin.mustSetupSecurity && !canSeeDashboard) setLocation(firstAllowedPath(admin.permissions));
+  }, [admin, canSeeDashboard, setLocation]);
+  const summary = trpc.masterPanel.dashboard.summary.useQuery(undefined, { enabled: canSeeDashboard });
+  const siteStats = trpc.masterPanel.dashboard.siteStats.useQuery(undefined, { enabled: canSeeDashboard });
 
   return (
     <PanelLayout>

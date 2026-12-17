@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   markSupportSessionUsed: vi.fn(),
   markSupportSessionEnded: vi.fn(),
   createSupportSession: vi.fn(),
+  endPendingSupportLinks: vi.fn().mockResolvedValue(undefined),
+  findBlockingSupportSession: vi.fn().mockResolvedValue(undefined),
+  setSupportSessionMode: vi.fn(),
   getPlatformAdminById: vi.fn(),
   getRestaurantById: vi.fn(),
   recordPlatformAuditLog: vi.fn().mockResolvedValue(undefined),
@@ -28,6 +31,9 @@ vi.mock("./db/supportSessions", () => ({
   markSupportSessionUsed: mocks.markSupportSessionUsed,
   markSupportSessionEnded: mocks.markSupportSessionEnded,
   createSupportSession: mocks.createSupportSession,
+  endPendingSupportLinks: mocks.endPendingSupportLinks,
+  findBlockingSupportSession: mocks.findBlockingSupportSession,
+  setSupportSessionMode: mocks.setSupportSessionMode,
 }));
 vi.mock("./db/platformAdmins", () => ({ getPlatformAdminById: mocks.getPlatformAdminById }));
 vi.mock("./db/restaurants", () => ({ getRestaurantById: mocks.getRestaurantById }));
@@ -115,7 +121,7 @@ describe("Painel Master — emitir, listar e encerrar sessões de suporte", () =
   it("start entrega o token no FRAGMENTO da URL e registra quem emitiu o link", async () => {
     mocks.getRestaurantById.mockResolvedValue({ id: 3, name: "Pizzaria do Zé", status: "active", deploymentUrl: "https://cliente.exemplo.com/" });
     mocks.createSupportSession.mockResolvedValue({ token: RAW_TOKEN, expiresAt: now() + 900_000 });
-    const result = await masterPanelSupportRouter.createCaller(masterContext()).start({ restaurantId: 3 });
+    const result = await masterPanelSupportRouter.createCaller(masterContext()).start({ restaurantId: 3, reason: "Cliente pediu ajuda com o cardápio" });
     expect(result.entryUrl).toBe(`https://cliente.exemplo.com/suporte/entrar#token=${RAW_TOKEN}`);
     expect(result.entryUrl).not.toContain("?token=");
     expect(mocks.recordPlatformAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: "support.link_issued", entityId: 3, ip: "198.51.100.7" }));
@@ -124,7 +130,7 @@ describe("Painel Master — emitir, listar e encerrar sessões de suporte", () =
   it("start avisa no Telegram quem abriu o Modo Suporte, onde e de que IP — sem o token no aviso", async () => {
     mocks.getRestaurantById.mockResolvedValue({ id: 3, name: "Pizzaria do Zé", status: "active", deploymentUrl: "https://cliente.exemplo.com" });
     mocks.createSupportSession.mockResolvedValue({ token: RAW_TOKEN, expiresAt: now() + 900_000 });
-    await masterPanelSupportRouter.createCaller(masterContext()).start({ restaurantId: 3 });
+    await masterPanelSupportRouter.createCaller(masterContext()).start({ restaurantId: 3, reason: "Cliente pediu ajuda com o cardápio" });
     expect(mocks.sendTelegramMessageAsync).toHaveBeenCalledOnce();
     const text = mocks.sendTelegramMessageAsync.mock.calls[0][0] as string;
     for (const part of ["Modo Suporte iniciado", "dono@plataforma.com", "Pizzaria do Zé", "#3", "198.51.100.7"]) expect(text).toContain(part);

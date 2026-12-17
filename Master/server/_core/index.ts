@@ -12,11 +12,13 @@ import { registerSiteTrackRoute } from "./siteTrack";
 import { registerBodyParsers } from "./bodyLimits";
 import { serveStatic, setupVite } from "./vite";
 import { registerCommercialFuturista } from "./commercialFuturista";
+import { createPanelHostGuard } from "./panelHostGuard";
 import { ENV } from "./env";
 import { getDb } from "../db/client";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { alertSystemError } from "./telegramService";
+import { startInstanceHealthScheduler } from "./instanceHealth";
 
 // Sem storage de imagem própria nem fonte externa aqui (Painel Master +
 // site comercial não guardam dado operacional de restaurante) — diferente do app principal, essa política pode ser estática.
@@ -121,6 +123,8 @@ async function startServer() {
     if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
     next();
   });
+  // Esconde o painel do domínio público quando PANEL_HOST está definida.
+  app.use(createPanelHostGuard(ENV.panelHost));
   app.get("/healthz", (_req, res) => res.status(200).json({ ok: true }));
   // Readiness real: confirma que o banco responde antes de dizer "pronto"
   // (diferente do /healthz, que é deliberadamente cego a isso). Timeout curto
@@ -166,7 +170,11 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 4000;
-  server.listen(port, () => console.log(`saas-core rodando em http://localhost:${port}/`));
+  server.listen(port, () => {
+    console.log(`saas-core rodando em http://localhost:${port}/`);
+    // Saúde das instâncias: 1ª rodada 30 s após subir, depois a cada 5 min (não roda em teste).
+    startInstanceHealthScheduler();
+  });
 }
 
 startServer().catch(console.error);

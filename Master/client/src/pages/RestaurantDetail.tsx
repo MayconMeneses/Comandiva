@@ -41,6 +41,10 @@ export default function RestaurantDetail() {
   const [pendingPlan, setPendingPlan] = useState<(typeof PLAN_KEYS)[number] | null>(null);
   const [pendingStatus, setPendingStatus] = useState<(typeof SUBSCRIPTION_STATUSES)[number] | null>(null);
   const [pendingSupportEntry, setPendingSupportEntry] = useState(false);
+  // O servidor exige motivo (10 a 200 caracteres, espaços repetidos contam como um) e aceita o modo.
+  const [supportReason, setSupportReason] = useState("");
+  const [supportMode, setSupportMode] = useState<"leitura" | "alteracao">("leitura");
+  const supportReasonLength = supportReason.replace(/\s+/g, " ").trim().length;
   const [isEditingUrl, setIsEditingUrl] = useState(false);
   const [deploymentUrlInput, setDeploymentUrlInput] = useState("");
   const [isEditingContact, setIsEditingContact] = useState(false);
@@ -66,7 +70,7 @@ export default function RestaurantDetail() {
   const markDelivered = trpc.masterPanel.restaurants.markDelivered.useMutation({ onSuccess: () => { invalidate(); setPendingMarkDelivered(false); } });
   const forceSyncRemote = trpc.masterPanel.restaurants.forceSyncRemote.useMutation();
   const startSupport = trpc.masterPanel.support.start.useMutation({
-    onSuccess: data => { window.open(data.entryUrl, "_blank", "noopener,noreferrer"); setPendingSupportEntry(false); },
+    onSuccess: data => { window.open(data.entryUrl, "_blank", "noopener,noreferrer"); setPendingSupportEntry(false); setSupportReason(""); setSupportMode("leitura"); },
   });
   const startBilling = trpc.masterPanel.billing.startMercadoPagoSubscription.useMutation({ onSuccess: invalidate });
   const subscriptionEvents = trpc.masterPanel.restaurants.subscriptionEvents.useQuery({ restaurantId }, { enabled: tab === "plano" });
@@ -430,12 +434,40 @@ export default function RestaurantDetail() {
       <ConfirmDialog
         open={pendingSupportEntry}
         title="Entrar em modo suporte"
-        description={`Abrir o painel administrativo de "${restaurant.name}" numa aba nova, com acesso completo (exceto Pix/pagamento/contas)? A entrada e cada alteração feita ficam registradas na auditoria.`}
+        description={`Abrir o painel administrativo de "${restaurant.name}" numa aba nova (Pix, pagamento e contas ficam sempre de fora)? A entrada e cada alteração ficam registradas na auditoria.`}
         confirmLabel="Entrar"
         pending={startSupport.isPending}
-        onCancel={() => setPendingSupportEntry(false)}
-        onConfirm={() => startSupport.mutate({ restaurantId })}
-      />
+        confirmDisabled={supportReasonLength < 10 || supportReasonLength > 200}
+        onCancel={() => { setPendingSupportEntry(false); setSupportReason(""); setSupportMode("leitura"); startSupport.reset(); }}
+        onConfirm={() => startSupport.mutate({ restaurantId, reason: supportReason, mode: supportMode })}
+      >
+        {/* Ex.: outra sessão de suporte em andamento neste restaurante, ou motivo recusado pelo servidor. */}
+        {startSupport.error ? <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{startSupport.error.message}</p> : null}
+        <label htmlFor="support-reason" className="text-xs font-medium text-ink-soft">Motivo do acesso *</label>
+        <textarea
+          id="support-reason"
+          value={supportReason}
+          onChange={event => setSupportReason(event.target.value)}
+          maxLength={400}
+          rows={3}
+          placeholder="Ex.: cliente pediu ajuda para ajustar o cardápio"
+          className="mt-1 w-full rounded-lg border border-border bg-paper px-2 py-1.5 text-sm text-ink"
+        />
+        <p className={`mt-1 text-xs ${supportReasonLength > 0 && (supportReasonLength < 10 || supportReasonLength > 200) ? "text-red-700" : "text-ink-soft"}`}>
+          {supportReasonLength}/200 caracteres (mínimo 10)
+        </p>
+        <fieldset className="mt-3">
+          <legend className="text-xs font-medium text-ink-soft">Modo</legend>
+          <label className="mt-1 flex items-center gap-2 text-sm text-ink">
+            <input type="radio" name="support-mode" checked={supportMode === "leitura"} onChange={() => setSupportMode("leitura")} />
+            Só leitura (recomendado)
+          </label>
+          <label className="mt-1 flex items-center gap-2 text-sm text-ink">
+            <input type="radio" name="support-mode" checked={supportMode === "alteracao"} onChange={() => setSupportMode("alteracao")} />
+            Leitura e alteração
+          </label>
+        </fieldset>
+      </ConfirmDialog>
     </PanelLayout>
   );
 }

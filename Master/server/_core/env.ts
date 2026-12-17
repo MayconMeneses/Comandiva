@@ -5,6 +5,8 @@ export const ENV = {
   operatorToken: process.env.OPERATOR_TOKEN ?? "",
   isProduction: process.env.NODE_ENV === "production",
   trustProxy: process.env.TRUST_PROXY === "true",
+  // Host exclusivo do Painel Master (ver docs/painel-privado.md). Vazio = comportamento antigo.
+  panelHost: (process.env.PANEL_HOST ?? "").trim().toLowerCase(),
   // Qual site comercial servir em /comercial: "futurista" (projeto `Site
   // comercial futurista`, ver commercialFuturista.ts) ou "legado" (padrão,
   // client/src/site-comercial). Trocar é editar o .env e reiniciar o app.

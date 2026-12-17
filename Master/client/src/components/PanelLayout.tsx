@@ -6,16 +6,23 @@ import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 
 const NAV_ITEMS = [
-  { label: "Dashboard", path: "/", area: null },
+  // Mesma área que o servidor exige em masterPanel.dashboard (números de cobrança/MRR).
+  { label: "Dashboard", path: "/", area: "billing" },
   { label: "Restaurantes", path: "/restaurantes", area: "restaurantes" },
   { label: "Planos", path: "/planos", area: "planos" },
   { label: "Auditoria", path: "/auditoria", area: "auditoria" },
   { label: "Equipe", path: "/equipe", area: "equipe" },
   { label: "Manutenção", path: "/manutencao", area: "manutencao" },
+  { label: "Saúde", path: "/saude", area: "manutencao" },
   { label: "Aparência", path: "/aparencia", area: "aparencia" },
   // Sem área de permissão: todo admin logado cuida da própria segurança (verificação de segurança, sessões).
   { label: "Segurança", path: "/seguranca", area: null },
 ] as const;
+
+/** Primeira página do menu que a conta pode abrir (Segurança sempre pode). Usada quando a raiz não é permitida. */
+export function firstAllowedPath(permissions: readonly string[]): string {
+  return NAV_ITEMS.find(item => !item.area || permissions.includes(item.area))?.path ?? "/seguranca";
+}
 
 export function PanelLayout({ children }: { children: React.ReactNode }) {
   useNoIndex();

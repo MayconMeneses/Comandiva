@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Wrench } from "lucide-react";
 import { useLocation } from "wouter";
 
-type SupportSession = { restaurantName: string; platformAdminEmail: string; expiresAt: number };
+type SupportSession = { restaurantName: string; platformAdminEmail: string; expiresAt: number; mode: "leitura" | "alteracao" };
 
 /** Faixa fixa e inconfundível — nunca deixar parecer que é o próprio restaurante logado normalmente. */
 export function SupportModeBanner({ session, onExit, exiting }: { session: SupportSession; onExit: () => Promise<unknown>; exiting: boolean }) {
@@ -12,7 +12,7 @@ export function SupportModeBanner({ session, onExit, exiting }: { session: Suppo
       <div className="flex items-center gap-2 text-sm font-semibold">
         <Wrench className="h-4 w-4 shrink-0" />
         <span>
-          Modo Suporte ativo — visualizando <strong>{session.restaurantName}</strong> como <strong>{session.platformAdminEmail}</strong> · expira às{" "}
+          Modo Suporte ativo ({session.mode === "alteracao" ? "leitura e alteração" : "somente leitura"}) — visualizando <strong>{session.restaurantName}</strong> como <strong>{session.platformAdminEmail}</strong> · expira às{" "}
           {new Date(session.expiresAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
         </span>
       </div>
