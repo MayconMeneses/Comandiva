@@ -1,4 +1,6 @@
 import express from "express";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,7 +58,35 @@ describe("registerBodyParsers", () => {
   });
 
   it("upload sem sessão: 401 antes de ler o corpo", async () => {
-    await request(makeApp()).post("/api/trpc/admin.uploadLogo").send(bigBody).expect(401);
+    // Só os cabeçalhos são enviados (anunciando ~2 MB) e o corpo nunca vai: se
+    // a resposta chega, o servidor respondeu sem ler o corpo. Mandar o corpo
+    // de verdade deixava o teste instável — o servidor responde e fecha a
+    // conexão enquanto o cliente ainda escreve (EPIPE).
+    const server = makeApp().listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const status = await new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          {
+            port,
+            method: "POST",
+            path: "/api/trpc/admin.uploadLogo",
+            headers: { "Content-Type": "application/json", "Content-Length": JSON.stringify(bigBody).length },
+          },
+          res => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+            req.destroy();
+          },
+        );
+        req.on("error", reject);
+        req.flushHeaders();
+      });
+      expect(status).toBe(401);
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
   });
 
   it("upload com sessão de equipe aceita corpo grande", async () => {
