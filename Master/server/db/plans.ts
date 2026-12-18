@@ -5,8 +5,22 @@ import { features, planFeatures, planLimits, plans } from "../../drizzle/schema"
 export async function getPlanByKey(key: string) {
   const db = await getDb();
   if (!db) return undefined;
-  const [plan] = await db.select().from(plans).where(eq(plans.key, key as (typeof plans.key.enumValues)[number])).limit(1);
+  const [plan] = await db.select().from(plans).where(eq(plans.key, key)).limit(1);
   return plan;
+}
+
+export async function getPlanById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [plan] = await db.select().from(plans).where(eq(plans.id, id)).limit(1);
+  return plan;
+}
+
+export async function getFeatureById(featureId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [feature] = await db.select().from(features).where(eq(features.featureId, featureId)).limit(1);
+  return feature;
 }
 
 export async function listAllFeatures() {
@@ -50,6 +64,8 @@ export const listPlansWithFeaturesAndLimitsCached = cached(PLANS_CACHE_TTL_MS, l
 export async function savePlan(input: {
   id?: number;
   key?: string;
+  /** Só na criação: sistema do plano novo (o de um plano existente nunca muda). */
+  systemKey?: string;
   name: string;
   priceCents: number;
   currency?: string;
@@ -75,18 +91,19 @@ export async function savePlan(input: {
     return { id: input.id };
   }
   if (!input.key) throw new Error("key é obrigatório para criar um novo plano");
-  const result = await db.insert(plans).values({ ...values, key: input.key as (typeof plans.key.enumValues)[number], createdAt: now });
+  const result = await db.insert(plans).values({ ...values, key: input.key, systemKey: input.systemKey ?? "comandiva", createdAt: now });
   return { id: Number(result[0].insertId) };
 }
 
 /** featureId é a PK — cria a feature se não existir, ou atualiza nome/descrição/categoria se já existir. */
-export async function saveFeature(input: { featureId: string; name: string; description?: string; category?: string }) {
+export async function saveFeature(input: { featureId: string; name: string; description?: string; category?: string; systemKey?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   const now = Date.now();
   const featureId = input.featureId.trim();
   const values = { name: input.name.trim(), description: input.description?.trim() || null, category: input.category?.trim() || null, updatedAt: now };
-  await db.insert(features).values({ featureId, ...values, createdAt: now }).onDuplicateKeyUpdate({ set: values });
+  // O sistema só é gravado na criação; atualizar um recurso existente nunca o muda de sistema.
+  await db.insert(features).values({ featureId, ...values, systemKey: input.systemKey ?? "comandiva", createdAt: now }).onDuplicateKeyUpdate({ set: values });
   return { featureId };
 }
 

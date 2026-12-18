@@ -13,6 +13,8 @@ export const restaurants = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     name: varchar("name", { length: 160 }).notNull(),
+    // Sistema a que o cliente pertence (shared/systems.ts). Os existentes nasceram no Comandiva.
+    systemKey: varchar("systemKey", { length: 32 }).notNull().default("comandiva"),
     contactName: varchar("contactName", { length: 160 }),
     contactEmail: varchar("contactEmail", { length: 320 }),
     contactPhone: varchar("contactPhone", { length: 24 }),
@@ -50,6 +52,7 @@ export const restaurants = mysqlTable(
   table => [
     uniqueIndex("restaurants_api_key_hash_unique").on(table.apiKeyHash),
     index("restaurants_status_idx").on(table.status),
+    index("restaurants_system_key_idx").on(table.systemKey),
   ],
 );
 

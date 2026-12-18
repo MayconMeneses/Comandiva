@@ -17,7 +17,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 const NOINDEX = "noindex, nofollow";
 
 /** Rotas da SPA do painel (client/src/App.tsx) — fora /comercial. */
-const PANEL_SPA_ROUTE = /^\/(login|restaurantes(\/[^/]+)?|planos|auditoria|equipe|manutencao|saude|aparencia|seguranca)?$/;
+const PANEL_SPA_ROUTE = /^\/(login|restaurantes(\/[^/]+)?|planos|auditoria|equipe|manutencao|saude|aparencia|seguranca|sistemas)?$/;
 
 /** Prefixos que seguem públicos no host público (e válidos no host do painel). */
 const PUBLIC_PREFIXES = ["/comercial", "/assets", "/api/webhooks/", "/api/track"];

@@ -4,6 +4,7 @@ import { nowInSeconds } from "../_core/platformSession";
 import { GRANTABLE_MASTER_AREAS, parseMasterPermissions, serializeMasterPermissions, type MasterPermissionArea } from "../_core/permissions";
 import { getDb } from "./client";
 import { platformAdmins, type PlatformAdminRole } from "../../drizzle/schema";
+import { parseSystemAccess, serializeSystemAccess, type SystemKey } from "../../shared/systems";
 
 /**
  * Pra qualquer retorno que possa chegar ao cliente (contexto de sessão,
@@ -25,11 +26,16 @@ function omitSessionMarker<T extends { sessionsValidAfter: number | null }>(admi
 }
 
 /** owner sempre acesso total; member só as áreas em `permissions` — mesmo raciocínio de listRestaurantAccessAccounts no app principal. */
-function withParsedPermissions<T extends { permissions: string | null; role: PlatformAdminRole }>(admin: T) {
-  return { ...admin, permissions: admin.role === "owner" ? [...GRANTABLE_MASTER_AREAS] : parseMasterPermissions(admin.permissions) };
+/** `systems`: sistemas que a conta enxerga (owner: todos; member: os marcados, ver shared/systems.ts). */
+function withParsedPermissions<T extends { permissions: string | null; role: PlatformAdminRole; systemAccess: string | null }>(admin: T) {
+  return {
+    ...admin,
+    permissions: admin.role === "owner" ? [...GRANTABLE_MASTER_AREAS] : parseMasterPermissions(admin.permissions),
+    systems: parseSystemAccess(admin.systemAccess, admin.role),
+  };
 }
 
-export async function createPlatformAdmin(input: { name: string; email: string; password: string; role?: PlatformAdminRole; permissions?: MasterPermissionArea[] }) {
+export async function createPlatformAdmin(input: { name: string; email: string; password: string; role?: PlatformAdminRole; permissions?: MasterPermissionArea[]; systems?: SystemKey[] }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   const email = input.email.trim().toLowerCase();
@@ -37,21 +43,23 @@ export async function createPlatformAdmin(input: { name: string; email: string; 
   const passwordHash = await hashPlatformPassword(input.password);
   const role = input.role ?? "owner";
   const permissions = role === "member" ? serializeMasterPermissions(input.permissions) : null;
-  const result = await db.insert(platformAdmins).values({ name: input.name.trim(), email, passwordHash, role, permissions, active: true, createdAt: now, updatedAt: now });
+  const systemAccess = role === "member" ? serializeSystemAccess(input.systems ?? ["comandiva"]) : null;
+  const result = await db.insert(platformAdmins).values({ name: input.name.trim(), email, passwordHash, role, permissions, systemAccess, active: true, createdAt: now, updatedAt: now });
   return { id: Number(result[0].insertId), name: input.name.trim(), email };
 }
 
 /** Edita nome/senha(opcional)/permissions de uma conta já existente — nunca troca o e-mail (é a chave de login) nem o role (papel só se define na criação, evita alguém virar "owner" por engano depois). */
-export async function updatePlatformAdmin(id: number, input: { name: string; password?: string; permissions?: MasterPermissionArea[] }) {
+export async function updatePlatformAdmin(id: number, input: { name: string; password?: string; permissions?: MasterPermissionArea[]; systems?: SystemKey[] }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
-  const values: { name: string; updatedAt: number; passwordHash?: string; sessionsValidAfter?: number; permissions?: string | null } = { name: input.name.trim(), updatedAt: Date.now() };
+  const values: { name: string; updatedAt: number; passwordHash?: string; sessionsValidAfter?: number; permissions?: string | null; systemAccess?: string } = { name: input.name.trim(), updatedAt: Date.now() };
   if (input.password) {
     values.passwordHash = await hashPlatformPassword(input.password);
     // Trocar a senha derruba as sessões já abertas (quem tinha a senha antiga não continua dentro).
     values.sessionsValidAfter = nowInSeconds();
   }
   if (input.permissions !== undefined) values.permissions = serializeMasterPermissions(input.permissions);
+  if (input.systems !== undefined) values.systemAccess = serializeSystemAccess(input.systems);
   await db.update(platformAdmins).set(values).where(eq(platformAdmins.id, id));
 }
 

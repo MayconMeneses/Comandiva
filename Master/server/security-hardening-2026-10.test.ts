@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.createPlatformAdmin.mockResolvedValue({ id: 9 });
   mocks.getPlatformAdminById.mockResolvedValue({ id: 5, name: "Outro", role: "member", permissions: [] });
-  mocks.getRestaurantById.mockResolvedValue({ id: 11, deploymentUrl: null });
+  mocks.getRestaurantById.mockResolvedValue({ id: 11, systemKey: "comandiva", deploymentUrl: null });
   mocks.rotateApiKey.mockResolvedValue({ apiKey: "rk_live_new" });
 });
 

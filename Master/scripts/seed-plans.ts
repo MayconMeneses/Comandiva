@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { eq } from "drizzle-orm";
 import { getDb } from "../server/db/client";
-import { features, planFeatures, planLimits, plans, type PlanKey } from "../drizzle/schema";
+import { features, planFeatures, planLimits, plans, planKeyValues, type PlanKey } from "../drizzle/schema";
 
 /**
  * Seed idempotente dos planos/features/limites do SaaS — seguro rodar de novo
@@ -13,6 +13,9 @@ import { features, planFeatures, planLimits, plans, type PlanKey } from "../driz
  * sobrescritos por este seed (antes eram, e cada deploy desfazia a edição).
  * Um recurso novo do catálogo entra nos planos conforme o `minPlan` só na
  * primeira vez em que ele é criado.
+ *
+ * Só cuida dos planos e recursos do Comandiva (systemKey "comandiva"). Planos de outro
+ * sistema atendido pelo Master são criados pelo Painel e este seed não toca neles.
  */
 
 // Valores iniciais. Preços reduzidos a pedido do dono em 2026-09-29 (eram 9999/19999/24999).
@@ -82,7 +85,9 @@ async function seedPlans() {
   }
 
   // Resolve os ids reais (buscar de novo é sempre correto, qualquer driver/versão).
-  const savedPlans = await db.select().from(plans);
+  const savedPlans = (await db.select().from(plans).where(eq(plans.systemKey, "comandiva"))).filter(
+    (plan): plan is typeof plan & { key: PlanKey } => (planKeyValues as readonly string[]).includes(plan.key),
+  );
   const plansByKey = new Map(savedPlans.map(plan => [plan.key, plan]));
 
   for (const plan of savedPlans) {

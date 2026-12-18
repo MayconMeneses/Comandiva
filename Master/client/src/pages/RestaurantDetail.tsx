@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { copyToClipboard } from "@/lib/clipboard";
 import { trpc } from "@/lib/trpc";
+import { SYSTEM_INFO, isSystemKey } from "@shared/systems";
 import { useState } from "react";
 import { useParams } from "wouter";
 
@@ -79,6 +80,7 @@ export default function RestaurantDetail() {
   if (detail.error || !detail.data) return <PanelLayout><p className="text-sm text-red-700">Restaurante não encontrado.</p></PanelLayout>;
 
   const { restaurant, subscription, payments, auditEntries } = detail.data;
+  const info = SYSTEM_INFO[isSystemKey(restaurant.systemKey) ? restaurant.systemKey : "comandiva"];
 
   return (
     <PanelLayout>
@@ -163,7 +165,7 @@ export default function RestaurantDetail() {
           <p><span className="text-ink-soft">Cadastrado em:</span> {new Date(restaurant.createdAt).toLocaleString("pt-BR")}</p>
 
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Status do restaurante (conta)</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Status {info.clientLabel === "Loja" ? "da loja" : "do restaurante"} (conta)</p>
             <p className="mt-1 text-xs text-ink-soft">
               Isto é diferente do status da assinatura/cobrança (aba "plano") — aqui é a conta em si: ativa, suspensa (bloqueia acesso)
               ou cancelada.
@@ -186,6 +188,7 @@ export default function RestaurantDetail() {
             {setRestaurantStatus.error ? <p className="mt-2 text-xs text-red-700">{setRestaurantStatus.error.message}</p> : null}
           </div>
 
+          {info.actions.delivery ? (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Entrega / teste grátis</p>
             <p className="mt-1 text-xs text-ink-soft">
@@ -204,6 +207,7 @@ export default function RestaurantDetail() {
               </>
             )}
           </div>
+          ) : <SystemPendingNote className="mt-3" system={info.name} />}
 
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">API key</p>
@@ -235,6 +239,7 @@ export default function RestaurantDetail() {
             {rotateApiKey.error ? <p className="mt-2 text-xs text-red-700">{rotateApiKey.error.message}</p> : null}
           </div>
 
+          {info.actions.supportMode ? (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Modo suporte</p>
             <p className="mt-1 text-xs text-ink-soft">
@@ -265,6 +270,7 @@ export default function RestaurantDetail() {
             {startSupport.error ? <p className="mt-2 text-xs text-red-700">{startSupport.error.message}</p> : null}
             <ActiveSupportSessions restaurantId={restaurantId} />
           </div>
+          ) : <SystemPendingNote className="mt-3" system={info.name} />}
           {auditEntries.length ? (
             <div className="mt-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Últimas ações</p>
@@ -286,8 +292,9 @@ export default function RestaurantDetail() {
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Trocar plano</p>
+            {restaurant.systemKey !== "comandiva" ? <p className="mt-1 text-xs text-ink-soft">O valor da mensalidade por loja entra numa próxima etapa do {info.name}.</p> : null}
             <div className="mt-2 flex flex-wrap gap-2">
-              {PLAN_KEYS.map(key => (
+              {restaurant.systemKey !== "comandiva" ? null : PLAN_KEYS.map(key => (
                 <Button key={key} variant={subscription.plan.key === key ? "primary" : "outline"} disabled={subscription.plan.key === key} onClick={() => setPendingPlan(key)}>
                   {key}
                 </Button>
@@ -306,6 +313,7 @@ export default function RestaurantDetail() {
             </div>
           </div>
 
+          {info.actions.remoteSync ? (
           <div className="rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Sincronização com o deployment</p>
             <p className="mt-1 text-xs text-ink-soft">
@@ -329,7 +337,9 @@ export default function RestaurantDetail() {
             ) : null}
             {forceSyncRemote.error ? <p className="mt-2 text-xs text-red-700">{forceSyncRemote.error.message}</p> : null}
           </div>
+          ) : <SystemPendingNote className="" system={info.name} />}
 
+          {info.actions.billing ? (
           <div className="rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Cobrança automática</p>
             {subscription.subscription.gateway === "MERCADO_PAGO" && subscription.subscription.gatewaySubscriptionId ? (
@@ -349,6 +359,7 @@ export default function RestaurantDetail() {
               </p>
             ) : null}
           </div>
+          ) : <SystemPendingNote className="" system={info.name} />}
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Histórico de mudanças</p>
@@ -470,4 +481,9 @@ export default function RestaurantDetail() {
       </ConfirmDialog>
     </PanelLayout>
   );
+}
+
+/** Bloco de uma ação que o sistema ainda não tem (SYSTEM_INFO.actions); o servidor também recusa. */
+function SystemPendingNote({ system, className }: { system: string; className: string }) {
+  return <p className={`${className} rounded-lg border border-dashed border-border p-3 text-xs text-ink-soft`}>Esta parte ainda não está disponível para o {system}; entra numa próxima etapa.</p>;
 }

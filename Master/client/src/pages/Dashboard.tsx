@@ -1,6 +1,7 @@
 import { firstAllowedPath, PanelLayout } from "@/components/PanelLayout";
 import { StatTile } from "@/components/ui/StatTile";
 import { usePlatformAuth } from "@/hooks/usePlatformAuth";
+import { useSystem } from "@/hooks/useSystem";
 import { trpc } from "@/lib/trpc";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
@@ -18,7 +19,8 @@ export default function Dashboard() {
   useEffect(() => {
     if (admin && !admin.mustSetupSecurity && !canSeeDashboard) setLocation(firstAllowedPath(admin.permissions));
   }, [admin, canSeeDashboard, setLocation]);
-  const summary = trpc.masterPanel.dashboard.summary.useQuery(undefined, { enabled: canSeeDashboard });
+  const { systemKey, info } = useSystem();
+  const summary = trpc.masterPanel.dashboard.summary.useQuery({ systemKey }, { enabled: canSeeDashboard });
   const siteStats = trpc.masterPanel.dashboard.siteStats.useQuery(undefined, { enabled: canSeeDashboard });
 
   return (
@@ -62,12 +64,12 @@ export default function Dashboard() {
           </div>
 
           <div>
-            <h2 className="text-sm font-semibold text-ink">Restaurantes por status</h2>
+            <h2 className="text-sm font-semibold text-ink">{info.clientsLabel} por status</h2>
             <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {summary.data.restaurantsByStatus.map(row => (
                 <StatTile key={row.status} label={row.status} value={String(row.total)} />
               ))}
-              {!summary.data.restaurantsByStatus.length ? <p className="text-sm text-ink-soft">Nenhum restaurante cadastrado ainda.</p> : null}
+              {!summary.data.restaurantsByStatus.length ? <p className="text-sm text-ink-soft">{systemKey === "comandiva" ? "Nenhum restaurante cadastrado ainda." : `Nenhuma ${info.clientLabel.toLowerCase()} cadastrada ainda.`}</p> : null}
             </div>
           </div>
 

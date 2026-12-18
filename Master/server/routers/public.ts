@@ -35,7 +35,11 @@ const MAX_MENU_FILE_BYTES = 20 * 1024 * 1024;
  */
 export const publicRouter = router({
   plans: publicProcedure.query(async () => {
-    const [allPlans, allFeatures] = await Promise.all([listPlansWithFeaturesAndLimitsCached(), listAllFeatures()]);
+    // O site público vende só o Comandiva: planos e recursos de outros sistemas não aparecem aqui.
+    const [allPlans, allFeatures] = await Promise.all([
+      listPlansWithFeaturesAndLimitsCached().then(list => list.filter(plan => plan.systemKey === "comandiva")),
+      listAllFeatures().then(list => list.filter(feature => feature.systemKey === "comandiva")),
+    ]);
     const featureNameById = new Map(allFeatures.map(feature => [feature.featureId, feature.name]));
     const activePlans = allPlans.filter(plan => plan.active);
     return {
@@ -75,7 +79,7 @@ export const publicRouter = router({
       // plano ainda está ativo pra venda. Um visitante (ao contrário do
       // operador via CLI) pode enviar qualquer coisa, então confere de novo.
       const activePlans = await listPlansWithFeaturesAndLimits();
-      const plan = activePlans.find(candidate => candidate.key === input.planKey && candidate.active);
+      const plan = activePlans.find(candidate => candidate.key === input.planKey && candidate.active && candidate.systemKey === "comandiva");
       if (!plan) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Plano indisponível no momento." });
       }

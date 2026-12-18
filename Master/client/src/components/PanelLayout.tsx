@@ -1,4 +1,5 @@
 import { usePlatformAuth } from "@/hooks/usePlatformAuth";
+import { useSystem } from "@/hooks/useSystem";
 import { applyPanelTheme } from "@/lib/applyPanelTheme";
 import { trpc } from "@/lib/trpc";
 import { useNoIndex } from "@/lib/useNoIndex";
@@ -28,6 +29,7 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
   useNoIndex();
   const { admin, loading, logout } = usePlatformAuth();
   const [location, setLocation] = useLocation();
+  const { system, info, visible } = useSystem();
 
   useEffect(() => {
     // Na raiz do domínio, quem não está logado é um visitante comum — manda
@@ -48,6 +50,11 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
     if (!loading && admin?.mustSetupSecurity && location !== "/seguranca") setLocation("/seguranca");
   }, [loading, admin, location, setLocation]);
 
+  // Quem atende mais de um sistema escolhe antes qual quer abrir (com um só, ele já vem escolhido).
+  useEffect(() => {
+    if (!loading && admin && !admin.mustSetupSecurity && !system && location !== "/sistemas" && location !== "/seguranca") setLocation("/sistemas");
+  }, [loading, admin, system, location, setLocation]);
+
   // Único ponto de montagem pra todas as páginas do Painel Master — aplica a
   // aparência salva assim que carrega (sem chamada nenhuma se não estiver
   // logado, `enabled: Boolean(admin)` evita um 401 desnecessário).
@@ -61,6 +68,12 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen">
       <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-paper-raised p-4">
         <p className="px-2 text-xs font-bold uppercase tracking-wider text-accent">Painel Master</p>
+        {system ? (
+          <div className="mt-2 px-2">
+            <p className="text-sm font-semibold text-ink">{info.name}</p>
+            {visible.length > 1 ? <Link href="/sistemas" className="text-xs font-medium text-accent hover:underline">Trocar sistema</Link> : null}
+          </div>
+        ) : null}
         <nav className="mt-4 flex flex-col gap-1">
           {NAV_ITEMS.filter(item => !item.area || admin.permissions.includes(item.area)).map(item => (
             <Link
@@ -68,7 +81,7 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
               href={item.path}
               className={`rounded-lg px-3 py-2 text-sm font-medium ${location === item.path ? "bg-accent text-white" : "text-ink-soft hover:bg-paper"}`}
             >
-              {item.label}
+              {item.path === "/restaurantes" ? info.clientsLabel : item.label}
             </Link>
           ))}
         </nav>
@@ -81,7 +94,7 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
       </aside>
       <main className="relative flex-1 overflow-hidden p-6">
         {/* Marca d'água — puramente decorativa, atrás do conteúdo real (z-0 vs z-10), sem interceptar clique. Centralizada de verdade (top/left 50% + translate -50%), não ancorada num canto — evita cortar a imagem contra o overflow-hidden do <main>. */}
-        <img src="/comandiva-logo-horizontal-dark.png" alt="" aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 z-0 w-[32rem] max-w-[70vw] -translate-x-1/2 -translate-y-1/2 opacity-[0.04] select-none" />
+        {system !== "tecnocel" ? <img src="/comandiva-logo-horizontal-dark.png" alt="" aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 z-0 w-[32rem] max-w-[70vw] -translate-x-1/2 -translate-y-1/2 opacity-[0.04] select-none" /> : null}
         <div className="relative z-10">{children}</div>
       </main>
     </div>

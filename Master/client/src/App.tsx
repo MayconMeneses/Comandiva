@@ -21,6 +21,7 @@ const Manutencao = lazy(() => import("./pages/Manutencao"));
 const Plans = lazy(() => import("./pages/Plans"));
 const Saude = lazy(() => import("./pages/Saude"));
 const Seguranca = lazy(() => import("./pages/Seguranca"));
+const EscolherSistema = lazy(() => import("./pages/EscolherSistema"));
 const RestaurantDetail = lazy(() => import("./pages/RestaurantDetail"));
 const RestaurantList = lazy(() => import("./pages/RestaurantList"));
 
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="/saude" component={Saude} />
         <Route path="/aparencia" component={Aparencia} />
         <Route path="/seguranca" component={Seguranca} />
+        <Route path="/sistemas" component={EscolherSistema} />
         <Route component={NotFound} />
       </Switch>
     </Suspense>

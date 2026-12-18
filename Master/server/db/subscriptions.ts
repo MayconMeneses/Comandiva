@@ -101,7 +101,7 @@ export async function assignPlan(input: { restaurantId: number; planKey: string;
   const current = await getSubscriptionForRestaurant(input.restaurantId);
   if (!current) throw new Error("Restaurante sem assinatura cadastrada.");
   const nextPlan = await getPlanByKey(input.planKey);
-  if (!nextPlan) throw new Error(`Plano "${input.planKey}" não encontrado.`);
+  if (!nextPlan || nextPlan.systemKey !== current.plan.systemKey) throw new Error(`Plano "${input.planKey}" não encontrado.`);
 
   // Troca manual também limpa um downgrade agendado: senão ele sobrevivia e,
   // no fim do ciclo, desfazia a troca que o operador acabou de fazer.
@@ -504,7 +504,8 @@ export async function startOrChangePlan(input: { restaurantId: number; planKey: 
   const current = await getSubscriptionForRestaurant(input.restaurantId);
   if (!current) throw new Error("Restaurante sem assinatura cadastrada.");
   const targetPlan = await getPlanByKey(input.planKey);
-  if (!targetPlan) throw new Error(`Plano "${input.planKey}" não encontrado.`);
+  // Plano de outro sistema conta como inexistente: a instância só troca para um plano do próprio sistema.
+  if (!targetPlan || targetPlan.systemKey !== current.plan.systemKey) throw new Error(`Plano "${input.planKey}" não encontrado.`);
   if (!ENV.mercadoPagoAccessToken) throw new Error("Cobrança automática não está configurada.");
 
   if (targetPlan.id === current.plan.id) {
@@ -760,7 +761,8 @@ export async function computeSnapshotForRestaurant(restaurantId: number): Promis
   const includedFeatures: string[] = [];
   const lockedFeatures: LicenseSnapshot["lockedFeatures"] = {};
 
-  for (const feature of allFeatures) {
+  // Só os recursos do sistema do cliente (o plano dele diz qual é): um restaurante não vê os do Tecnocel.
+  for (const feature of allFeatures.filter(candidate => candidate.systemKey === plan.systemKey)) {
     if (currentPlanFeatureIds.has(feature.featureId)) {
       includedFeatures.push(feature.featureId);
       continue;

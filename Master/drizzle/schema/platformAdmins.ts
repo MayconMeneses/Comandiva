@@ -24,6 +24,9 @@ export const platformAdmins = mysqlTable(
     // nulo/vazio = nenhuma área extra. Mesmo formato de
     // restaurant_staff_credentials.permissions no app principal.
     permissions: text("permissions"),
+    // Sistemas que um "member" enxerga (JSON de SystemKey[], ver shared/systems.ts). Nulo = conta anterior aos
+    // vários sistemas: só o Comandiva. "owner" vê todos.
+    systemAccess: text("systemAccess"),
     active: boolean("active").notNull().default(true),
     // 2FA (TOTP) do Painel Master — totpSecret é o segredo CRIPTOGRAFADO
     // (AES-256-GCM, formato "v1:iv:tag:cipher", ver server/_core/totpCrypto.ts),

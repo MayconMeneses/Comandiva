@@ -3,7 +3,6 @@ import { z } from "zod";
 import { planKeyValues, restaurantStatusValues, subscriptionStatusValues } from "../../../drizzle/schema";
 import {
   createRestaurantWithSubscription,
-  getRestaurantById,
   getRestaurantDetailForPanel,
   listRestaurantsForPanel,
   markRestaurantDelivered,
@@ -14,7 +13,10 @@ import {
 } from "../../db/restaurants";
 import { assignPlan, getSubscriptionForRestaurant, listSubscriptionEventsForRestaurant, updateSubscriptionStatus } from "../../db/subscriptions";
 import { recordPlatformAuditLog } from "../../db/auditLog";
+import { getPlanByKey } from "../../db/plans";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
+import { assertRestaurantAccess, assertSystemAccess, assertSystemAction } from "../../_core/systemAccess";
+import { SYSTEM_KEYS } from "../../../shared/systems";
 import { assertSafeDeploymentUrl } from "../../_core/urlSafety";
 import { triggerRemoteLicenseSync } from "../../_core/remoteLicenseSync";
 
@@ -44,6 +46,9 @@ export const masterPanelRestaurantsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      // Por enquanto só o Comandiva cadastra cliente pelo Master; o cadastro de loja do Tecnocel chama a
+      // instância e entra na fase 3 do plano MASTER_LOJAS.
+      assertSystemAccess(ctx.platformAdmin, "comandiva");
       const actor = `platform_admin:${ctx.platformAdmin.email}`;
       const result = await createRestaurantWithSubscription({ ...input, actor });
       await recordPlatformAuditLog({
@@ -62,17 +67,22 @@ export const masterPanelRestaurantsRouter = router({
     .input(
       z
         .object({
+          systemKey: z.enum(SYSTEM_KEYS).optional(),
           status: z.enum(restaurantStatusValues).optional(),
-          planKey: z.enum(planKeyValues).optional(),
+          planKey: z.string().trim().min(1).max(40).optional(),
           includeHidden: z.boolean().optional(),
           page: z.number().int().positive().optional(),
           pageSize: z.number().int().positive().max(200).optional(),
         })
         .optional(),
     )
-    .query(({ input }) => listRestaurantsForPanel(input ?? {})),
+    .query(({ input, ctx }) => {
+      const systemKey = assertSystemAccess(ctx.platformAdmin, input?.systemKey ?? "comandiva");
+      return listRestaurantsForPanel({ ...input, systemKey });
+    }),
 
-  detail: restaurantsProcedure.input(z.object({ restaurantId: z.number().int().positive() })).query(async ({ input }) => {
+  detail: restaurantsProcedure.input(z.object({ restaurantId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+    await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
     const detail = await getRestaurantDetailForPanel(input.restaurantId);
     if (!detail) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
     return detail;
@@ -80,12 +90,17 @@ export const masterPanelRestaurantsRouter = router({
 
   subscriptionEvents: restaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive() }))
-    .query(({ input }) => listSubscriptionEventsForRestaurant(input.restaurantId)),
+    .query(async ({ input, ctx }) => {
+      await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      return listSubscriptionEventsForRestaurant(input.restaurantId);
+    }),
 
   assignPlan: restaurantsProcedure
-    .input(z.object({ restaurantId: z.number().int().positive(), planKey: z.enum(planKeyValues) }))
+    .input(z.object({ restaurantId: z.number().int().positive(), planKey: z.string().trim().min(1).max(40) }))
     .mutation(async ({ input, ctx }) => {
-      if (!(await getRestaurantById(input.restaurantId))) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      const plan = await getPlanByKey(input.planKey);
+      if (!plan || plan.systemKey !== restaurant.systemKey) throw new TRPCError({ code: "BAD_REQUEST", message: "Plano não encontrado para o sistema deste cliente." });
       const before = await getSubscriptionForRestaurant(input.restaurantId);
       const actor = `platform_admin:${ctx.platformAdmin.email}`;
       const result = await assignPlan({ restaurantId: input.restaurantId, planKey: input.planKey, actor });
@@ -105,7 +120,7 @@ export const masterPanelRestaurantsRouter = router({
   updateSubscriptionStatus: restaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive(), status: z.enum(subscriptionStatusValues) }))
     .mutation(async ({ input, ctx }) => {
-      if (!(await getRestaurantById(input.restaurantId))) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
       const before = await getSubscriptionForRestaurant(input.restaurantId);
       const actor = `platform_admin:${ctx.platformAdmin.email}`;
       const result = await updateSubscriptionStatus({ restaurantId: input.restaurantId, status: input.status, actor });
@@ -125,8 +140,8 @@ export const masterPanelRestaurantsRouter = router({
   updateDeploymentUrl: ownerRestaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive(), deploymentUrl: z.string().trim().url().max(500).nullable() }))
     .mutation(async ({ input, ctx }) => {
-      const before = await getRestaurantById(input.restaurantId);
-      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      const before = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      assertSystemAction(before.systemKey, "remoteSync");
       if (input.deploymentUrl) {
         try {
           assertSafeDeploymentUrl(input.deploymentUrl);
@@ -160,8 +175,7 @@ export const masterPanelRestaurantsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const { restaurantId, ...contactInput } = input;
-      const before = await getRestaurantById(restaurantId);
-      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      const before = await assertRestaurantAccess(ctx.platformAdmin, restaurantId);
       await updateRestaurantContact(restaurantId, contactInput);
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,
@@ -179,8 +193,7 @@ export const masterPanelRestaurantsRouter = router({
   setStatus: restaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive(), status: z.enum(restaurantStatusValues) }))
     .mutation(async ({ input, ctx }) => {
-      const before = await getRestaurantById(input.restaurantId);
-      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      const before = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
       const result = await setRestaurantStatus(input.restaurantId, input.status);
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,
@@ -198,7 +211,8 @@ export const masterPanelRestaurantsRouter = router({
   markDelivered: restaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
-      if (!(await getRestaurantById(input.restaurantId))) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      assertSystemAction(restaurant.systemKey, "delivery");
       const actor = `platform_admin:${ctx.platformAdmin.email}`;
       const result = await markRestaurantDelivered(input.restaurantId, actor);
       await recordPlatformAuditLog({
@@ -216,7 +230,7 @@ export const masterPanelRestaurantsRouter = router({
   rotateApiKey: ownerRestaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
-      if (!(await getRestaurantById(input.restaurantId))) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
       const result = await rotateApiKeyDb(input.restaurantId);
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,
@@ -239,8 +253,8 @@ export const masterPanelRestaurantsRouter = router({
   forceSyncRemote: restaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
-      const restaurant = await getRestaurantById(input.restaurantId);
-      if (!restaurant) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+      const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      assertSystemAction(restaurant.systemKey, "remoteSync");
       if (!restaurant.deploymentUrl) throw new TRPCError({ code: "BAD_REQUEST", message: "Este restaurante ainda não tem uma URL de deployment configurada." });
       const result = await triggerRemoteLicenseSync(restaurant.deploymentUrl);
       await recordPlatformAuditLog({

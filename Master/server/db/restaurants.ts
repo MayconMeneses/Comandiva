@@ -1,7 +1,7 @@
 import { and, count, desc, eq, or, sql } from "drizzle-orm";
 import { generateApiKey, hashApiKey } from "../_core/apiKey";
 import { getDb } from "./client";
-import { plans, restaurants, subscriptionEvents, subscriptions, type PlanKey, type RestaurantStatus } from "../../drizzle/schema";
+import { plans, restaurants, subscriptionEvents, subscriptions, type RestaurantStatus } from "../../drizzle/schema";
 import { getPlanByKey } from "./plans";
 import { getSubscriptionForRestaurant, listBillingPaymentsForSubscription } from "./subscriptions";
 import { listPlatformAuditLog } from "./auditLog";
@@ -315,7 +315,7 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 1000;
 
 export async function listRestaurantsForPanel(
-  filters: { status?: RestaurantStatus; planKey?: PlanKey; includeHidden?: boolean; page?: number; pageSize?: number } = {},
+  filters: { systemKey?: string; status?: RestaurantStatus; planKey?: string; includeHidden?: boolean; page?: number; pageSize?: number } = {},
 ) {
   const db = await getDb();
   if (!db) return { restaurants: [], total: 0 };
@@ -324,6 +324,7 @@ export async function listRestaurantsForPanel(
   const hiddenCutoff = now - HIDE_CANCELLED_AFTER_DAYS * DAY_MS;
 
   const conditions = [
+    eq(restaurants.systemKey, filters.systemKey ?? "comandiva"),
     filters.status ? eq(restaurants.status, filters.status) : undefined,
     filters.planKey ? eq(plans.key, filters.planKey) : undefined,
     // Cancelados somem da lista sozinhos N dias depois — replica em SQL a

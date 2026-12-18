@@ -1,11 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { getRestaurantById } from "../../db/restaurants";
 import { attachMercadoPagoPreapproval, getSubscriptionForRestaurant } from "../../db/subscriptions";
 import { recordPlatformAuditLog } from "../../db/auditLog";
 import { createSubscriptionPreapproval } from "../../_core/mercadoPagoBilling";
 import { ENV } from "../../_core/env";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
+import { assertRestaurantAccess, assertSystemAction } from "../../_core/systemAccess";
 import { isSafeHttpsUrl } from "../../_core/urlSafety";
 import { PLATFORM_NAME } from "../../../shared/branding";
 
@@ -33,8 +33,8 @@ export const masterPanelBillingRouter = router({
     if (!ENV.mercadoPagoAccessToken) {
       throw new TRPCError({ code: "NOT_IMPLEMENTED", message: "Cobrança automática não está configurada (MERCADO_PAGO_ACCESS_TOKEN em branco)." });
     }
-    const restaurant = await getRestaurantById(input.restaurantId);
-    if (!restaurant) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+    const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+    assertSystemAction(restaurant.systemKey, "billing");
     if (!restaurant.contactEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "Cadastre o e-mail de contato deste restaurante antes de configurar a cobrança." });
     const current = await getSubscriptionForRestaurant(input.restaurantId);
     if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante sem assinatura cadastrada." });

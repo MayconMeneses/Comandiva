@@ -16,7 +16,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
  * mais antiga pra mais recente. Volume baixo o suficiente pra trazer as
  * linhas cruas e agrupar em memória, sem precisar de GROUP BY por semana.
  */
-async function getSignupsTrend(db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
+async function getSignupsTrend(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, systemKey: string) {
   const windowStart = Date.now() - SIGNUPS_TREND_WEEKS * WEEK_MS;
 
   const buckets = Array.from({ length: SIGNUPS_TREND_WEEKS }, (_, i) => ({
@@ -27,7 +27,9 @@ async function getSignupsTrend(db: NonNullable<Awaited<ReturnType<typeof getDb>>
   const rows = await db
     .select({ createdAt: subscriptionEvents.createdAt })
     .from(subscriptionEvents)
-    .where(and(eq(subscriptionEvents.eventType, "created"), gte(subscriptionEvents.createdAt, windowStart)));
+    .innerJoin(subscriptions, eq(subscriptionEvents.subscriptionId, subscriptions.id))
+    .innerJoin(restaurants, eq(subscriptions.restaurantId, restaurants.id))
+    .where(and(eq(subscriptionEvents.eventType, "created"), gte(subscriptionEvents.createdAt, windowStart), eq(restaurants.systemKey, systemKey)));
 
   for (const row of rows) {
     const index = Math.min(SIGNUPS_TREND_WEEKS - 1, Math.max(0, Math.floor((row.createdAt - windowStart) / WEEK_MS)));
@@ -40,9 +42,9 @@ async function getSignupsTrend(db: NonNullable<Awaited<ReturnType<typeof getDb>>
 /**
  * Resumo do dashboard global — só com dado que já existe de verdade hoje no
  * saas-core. Nada de inventar métricas de infra/Telegram/erros que ainda não
- * são coletadas em lugar nenhum.
+ * são coletadas em lugar nenhum. Sempre de um sistema só (Comandiva, Tecnocel...).
  */
-export async function getDashboardSummary() {
+export async function getDashboardSummary(systemKey = "comandiva") {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
 
@@ -51,24 +53,28 @@ export async function getDashboardSummary() {
   // Nenhuma destas 7 consultas depende do resultado de outra — todas rodam
   // em paralelo em vez de uma atrás da outra sequencialmente.
   const [restaurantsByStatus, activeSubscriptionsByPlan, [newCustomersRow], planChangeEvents, allPlans, [paymentsRow], signupsTrend] = await Promise.all([
-    db.select({ status: restaurants.status, total: count() }).from(restaurants).groupBy(restaurants.status),
+    db.select({ status: restaurants.status, total: count() }).from(restaurants).where(eq(restaurants.systemKey, systemKey)).groupBy(restaurants.status),
     db
       .select({ planKey: plans.key, planName: plans.name, priceCents: plans.priceCents, total: count() })
       .from(subscriptions)
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
-      .where(eq(subscriptions.status, "active"))
+      .where(and(eq(subscriptions.status, "active"), eq(plans.systemKey, systemKey)))
       .groupBy(plans.key, plans.name, plans.priceCents),
     db
       .select({ total: count() })
       .from(subscriptionEvents)
-      .where(and(eq(subscriptionEvents.eventType, "created"), gte(subscriptionEvents.createdAt, monthStart))),
+      .innerJoin(subscriptions, eq(subscriptionEvents.subscriptionId, subscriptions.id))
+      .innerJoin(restaurants, eq(subscriptions.restaurantId, restaurants.id))
+      .where(and(eq(subscriptionEvents.eventType, "created"), gte(subscriptionEvents.createdAt, monthStart), eq(restaurants.systemKey, systemKey))),
     db
-      .select()
+      .select({ beforeJson: subscriptionEvents.beforeJson, afterJson: subscriptionEvents.afterJson })
       .from(subscriptionEvents)
-      .where(and(eq(subscriptionEvents.eventType, "plan_changed"), gte(subscriptionEvents.createdAt, monthStart))),
-    db.select().from(plans),
+      .innerJoin(subscriptions, eq(subscriptionEvents.subscriptionId, subscriptions.id))
+      .innerJoin(restaurants, eq(subscriptions.restaurantId, restaurants.id))
+      .where(and(eq(subscriptionEvents.eventType, "plan_changed"), gte(subscriptionEvents.createdAt, monthStart), eq(restaurants.systemKey, systemKey))),
+    db.select().from(plans).where(eq(plans.systemKey, systemKey)),
     db.select({ total: count() }).from(billingPayments),
-    getSignupsTrend(db),
+    getSignupsTrend(db, systemKey),
   ]);
 
   // MRR = preço do plano × nº de assinaturas ativas nele — válido mesmo sem

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { listPlatformAuditLog } from "../../db/auditLog";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
+import { allowedSystems } from "../../_core/systemAccess";
+import { SYSTEM_KEYS } from "../../../shared/systems";
 
 export const masterPanelAuditLogRouter = router({
   list: platformAdminProcedureFor("auditoria")
@@ -13,5 +15,8 @@ export const masterPanelAuditLogRouter = router({
         limit: z.number().int().min(1).max(200).optional(),
       }).optional(),
     )
-    .query(({ input }) => listPlatformAuditLog(input ?? {})),
+    .query(({ input, ctx }) => {
+      const systems = allowedSystems(ctx.platformAdmin);
+      return listPlatformAuditLog({ ...input, systems: systems.length < SYSTEM_KEYS.length ? systems : undefined });
+    }),
 });

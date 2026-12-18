@@ -103,7 +103,7 @@ describe("public.signup (rota)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.rateLimit.mockReturnValue({ allowed: true });
-    mocks.plans.mockResolvedValue([{ key: "profissional", name: "Profissional", active: true }]);
+    mocks.plans.mockResolvedValue([{ key: "profissional", systemKey: "comandiva", name: "Profissional", active: true }]);
     mocks.createFromSignup.mockResolvedValue({ restaurantId: 42, duplicate: false });
   });
 
@@ -116,7 +116,7 @@ describe("public.signup (rota)", () => {
   it("recusa por limite de tentativas, plano inativo ou e-mail inválido, sem criar nada", async () => {
     mocks.rateLimit.mockReturnValueOnce({ allowed: false, retryAfterSeconds: 60 });
     await expect((await caller()).signup(input)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
-    mocks.plans.mockResolvedValueOnce([{ key: "profissional", name: "Profissional", active: false }]);
+    mocks.plans.mockResolvedValueOnce([{ key: "profissional", systemKey: "comandiva", name: "Profissional", active: false }]);
     await expect((await caller()).signup(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect((await caller()).signup({ ...input, contactEmail: "nao-e-email" })).rejects.toThrow();
     expect(mocks.createFromSignup).not.toHaveBeenCalled();

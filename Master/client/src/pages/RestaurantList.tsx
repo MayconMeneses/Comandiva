@@ -2,6 +2,7 @@ import { PanelLayout } from "@/components/PanelLayout";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { useSystem } from "@/hooks/useSystem";
 import { copyToClipboard } from "@/lib/clipboard";
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
@@ -15,6 +16,7 @@ const CANCELLED_HIDE_DAYS = 10;
 const PAGE_SIZE = 25;
 
 export default function RestaurantList() {
+  const { systemKey, info } = useSystem();
   const [status, setStatus] = useState<StatusFilter>("");
   const [planKey, setPlanKey] = useState<PlanFilter>("");
   // Cancelados somem da lista sozinhos 10 dias depois (ver
@@ -24,8 +26,9 @@ export default function RestaurantList() {
   const [page, setPage] = useState(1);
   const utils = trpc.useUtils();
   const list = trpc.masterPanel.restaurants.list.useQuery({
+    systemKey,
     status: status || undefined,
-    planKey: planKey || undefined,
+    planKey: systemKey === "comandiva" ? planKey || undefined : undefined,
     includeHidden,
     page,
     pageSize: PAGE_SIZE,
@@ -68,7 +71,7 @@ export default function RestaurantList() {
   return (
     <PanelLayout>
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-xl font-bold text-ink">Restaurantes</h1>
+        <h1 className="text-xl font-bold text-ink">{info.clientsLabel}</h1>
         <div className="flex gap-2">
           <select value={status} onChange={event => applyFilter(setStatus)(event.target.value as typeof status)} className="h-9 rounded-lg border border-border bg-paper-raised px-2 text-sm">
             <option value="">Todos os status</option>
@@ -76,17 +79,17 @@ export default function RestaurantList() {
             <option value="suspended">Suspenso</option>
             <option value="cancelled">Cancelado</option>
           </select>
-          <select value={planKey} onChange={event => applyFilter(setPlanKey)(event.target.value as typeof planKey)} className="h-9 rounded-lg border border-border bg-paper-raised px-2 text-sm">
+          {systemKey === "comandiva" ? <select value={planKey} onChange={event => applyFilter(setPlanKey)(event.target.value as typeof planKey)} className="h-9 rounded-lg border border-border bg-paper-raised px-2 text-sm">
             <option value="">Todos os planos</option>
             <option value="essencial">Essencial</option>
             <option value="profissional">Profissional</option>
             <option value="premium">Premium</option>
-          </select>
+          </select> : null}
           <label className="flex items-center gap-1.5 text-xs font-medium text-ink-soft">
             <input type="checkbox" checked={includeHidden} onChange={event => applyFilter(setIncludeHidden)(event.target.checked)} className="h-4 w-4 accent-accent" />
             Mostrar cancelados ocultos ({CANCELLED_HIDE_DAYS}+ dias)
           </label>
-          {!isCreating ? <Button onClick={() => setIsCreating(true)}>Novo restaurante</Button> : null}
+          {info.canCreateClients && !isCreating ? <Button onClick={() => setIsCreating(true)}>{info.newClientLabel}</Button> : null}
         </div>
       </div>
 
@@ -184,7 +187,7 @@ export default function RestaurantList() {
               <th className="px-4 py-3">Nome</th>
               <th className="px-4 py-3">Plano</th>
               <th className="px-4 py-3">Status assinatura</th>
-              <th className="px-4 py-3">Status restaurante</th>
+              <th className="px-4 py-3">Status {info.clientLabel.toLowerCase()}</th>
               <th className="px-4 py-3">Cadastrado em</th>
               <th className="px-4 py-3">Próxima cobrança</th>
             </tr>
@@ -217,11 +220,11 @@ export default function RestaurantList() {
           </tbody>
         </table>
         {list.isLoading ? <p className="p-4 text-sm text-ink-soft">Carregando…</p> : null}
-        {list.data && !list.data.restaurants.length ? <p className="p-4 text-sm text-ink-soft">Nenhum restaurante encontrado com esse filtro.</p> : null}
+        {list.data && !list.data.restaurants.length ? <p className="p-4 text-sm text-ink-soft">{systemKey === "comandiva" ? "Nenhum restaurante encontrado com esse filtro." : `Nenhuma ${info.clientLabel.toLowerCase()} encontrada. O cadastro pelo Master entra na próxima etapa; até lá, as lojas são criadas no próprio ${info.name}.`}</p> : null}
         {list.data && list.data.restaurants.length ? (
           <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3 text-sm text-ink-soft">
             <span>
-              {total} restaurante{total === 1 ? "" : "s"} · página {page} de {totalPages}
+              {total} {(total === 1 ? info.clientLabel : info.clientsLabel).toLowerCase()} · página {page} de {totalPages}
             </span>
             <div className="flex gap-2">
               <Button variant="outline" disabled={page <= 1} onClick={() => setPage(current => Math.max(current - 1, 1))}>

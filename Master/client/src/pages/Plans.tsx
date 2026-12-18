@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PanelLayout } from "@/components/PanelLayout";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { useSystem } from "@/hooks/useSystem";
 import { trpc } from "@/lib/trpc";
 
 const money = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
@@ -15,7 +16,8 @@ const reaisInputToCents = (value: string) => {
 type PlanRow = ReturnType<typeof usePlansData>["plans"][number];
 
 function usePlansData() {
-  const query = trpc.masterPanel.plans.list.useQuery();
+  const { systemKey } = useSystem();
+  const query = trpc.masterPanel.plans.list.useQuery({ systemKey });
   return { plans: query.data?.plans ?? [], features: query.data?.features ?? [], query };
 }
 
