@@ -71,7 +71,7 @@ cd /opt/mmsystemcreator
 
 ```bash
 rsync -avz --exclude node_modules --exclude dist --exclude .env \
-  "/mnt/c/Users/maico/OneDrive/Área de Trabalho/Nova pasta/Pubx/" \
+  "/mnt/c/CAMINHO/DO/PROJETO/Sistema de restaurante/" \
   root@SEU_IP:/opt/mmsystemcreator/
 ```
 
