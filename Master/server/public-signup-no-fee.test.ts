@@ -93,10 +93,17 @@ describe("createRestaurantFromPublicSignup", () => {
 
 describe("public.signup (rota)", () => {
   const input = { name: "Pizzaria do Zé", planKey: "profissional" as const, contactName: "José", contactEmail: "ze@exemplo.com", contactPhone: "(88) 99940-1565" };
+  // Importa o router UMA vez (com o mock do cadastro) e reaproveita: refazer vi.resetModules +
+  // import dinâmico a cada teste recarregava o grafo inteiro e passava dos 5 s com a máquina
+  // carregada (falha intermitente por timeout, que ainda derrubava o teste seguinte em cascata).
+  let routerPromise: Promise<typeof import("./routers/public")> | undefined;
   const caller = async () => {
-    vi.doMock("./db/publicSignup", () => ({ createRestaurantFromPublicSignup: mocks.createFromSignup }));
-    vi.resetModules();
-    const { publicRouter } = await import("./routers/public");
+    routerPromise ??= (async () => {
+      vi.doMock("./db/publicSignup", () => ({ createRestaurantFromPublicSignup: mocks.createFromSignup }));
+      vi.resetModules();
+      return import("./routers/public");
+    })();
+    const { publicRouter } = await routerPromise;
     return publicRouter.createCaller({ req: { ip: "203.0.113.9" } } as never);
   };
 
