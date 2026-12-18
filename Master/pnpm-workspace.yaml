@@ -25,3 +25,6 @@ overrides:
   proxy-addr: ">=2.0.8"
   brace-expansion: ">=5.0.12"
   source-map-js: ">=1.2.2"
+  # 2026-12-17: cross-spawn <7.1.0, injecao de comando no Windows (GHSA-ghv9-86vm-4v8m, CRITICO no pnpm audit).
+  # So ferramentas de lint/build (eslint e afins), nao vai para producao.
+  cross-spawn: "^7.1.0"
