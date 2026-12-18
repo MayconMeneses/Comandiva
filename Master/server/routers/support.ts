@@ -3,13 +3,11 @@ import { z } from "zod";
 import { getPlatformAdminById } from "../db/platformAdmins";
 import { recordPlatformAuditLog } from "../db/auditLog";
 import { getOwnSupportSession, getSupportSessionById, markSupportSessionEnded, markSupportSessionUsed } from "../db/supportSessions";
-import { hashSupportToken } from "../_core/supportToken";
+import { hashSupportToken, SUPPORT_REDEEM_WINDOW_MS } from "../_core/supportToken";
+import { supportProcedurePathSchema, supportWriteSummarySchema } from "../_core/supportWriteSummary";
 import { restaurantProcedure, router } from "../_core/trpc";
 
-// O token de handoff só pode ser trocado por sessão nos primeiros minutos depois de
-// emitido (antes valia os 15 min inteiros da sessão): um link esquecido num chat ou
-// histórico deixa de servir logo. A sessão em si continua valendo até expiresAt.
-export const SUPPORT_REDEEM_WINDOW_MS = 3 * 60 * 1000;
+export { SUPPORT_REDEEM_WINDOW_MS };
 
 function actorLabelFor(admin: Awaited<ReturnType<typeof getPlatformAdminById>>, platformAdminId: number) {
   return admin ? `platform_admin:${admin.email}` : `platform_admin:#${platformAdminId}`;
@@ -46,7 +44,7 @@ export const supportRouter = router({
       action: "support.entered",
       entityType: "restaurant",
       entityId: ctx.restaurant.id,
-      after: { supportSessionId: session.id },
+      after: { supportSessionId: session.id, mode: session.mode },
       ip: session.issuedFromIp ?? undefined,
     });
 
@@ -55,6 +53,7 @@ export const supportRouter = router({
       restaurantName: ctx.restaurant.name,
       platformAdminEmail: admin?.email ?? "desconhecido",
       expiresAt: session.expiresAt,
+      mode: session.mode,
     };
   }),
 
@@ -69,32 +68,46 @@ export const supportRouter = router({
     const session = await getSupportSessionById(ctx.restaurant.id, input.supportSessionId);
     if (!session || !session.usedAt || session.endedAt || Date.now() > session.expiresAt) return { active: false } as const;
     const admin = await getPlatformAdminById(session.platformAdminId);
-    return { active: Boolean(admin?.active) } as const;
+    // O modo vai junto: é por aqui que o deployment fica sabendo de uma liberação/retirada de
+    // alteração feita depois da abertura (a decisão final continua sendo conferida no logWrite).
+    return { active: Boolean(admin?.active), mode: session.mode };
   }),
 
   /**
-   * Registra uma mutation feita durante uma sessão de suporte ativa — Modo
-   * Suporte tem escrita liberada (exceto credenciais/pagamento, bloqueadas no
-   * próprio deployment do restaurante), então cada alteração feita fica
-   * auditada aqui, não só a entrada/saída da sessão. Chamado pelo deployment
-   * do restaurante a cada mutation bem-sucedida sob sessão de suporte (ver
-   * server/_core/trpc.ts::auditSupportWrite no app principal) — tolerante a
-   * sessão já encerrada/inexistente, mesmo espírito de `end` abaixo.
+   * Registro PRÉVIO de uma alteração em Modo Suporte. O deployment do restaurante chama isto
+   * ANTES de executar a mutation (ver server/_core/trpc.ts::auditSupportWrite no app) e só
+   * executa se a resposta for `accepted: true`: nada é alterado sem registro. O Master também
+   * confere o modo aqui (fonte da verdade): sessão em "leitura", encerrada ou expirada recusa.
+   * O resumo só pode ter campos, ids, códigos e booleanos (ver supportWriteSummary.ts); texto
+   * livre faz a validação falhar e a alteração não acontece.
    */
-  logWrite: restaurantProcedure.input(z.object({ supportSessionId: z.number().int().positive(), procedurePath: z.string().min(1).max(200) })).mutation(async ({ input, ctx }) => {
+  logWrite: restaurantProcedure.input(z.object({ supportSessionId: z.number().int().positive(), procedurePath: supportProcedurePathSchema, summary: supportWriteSummarySchema })).mutation(async ({ input, ctx }) => {
     const session = await getSupportSessionById(ctx.restaurant.id, input.supportSessionId);
-    if (!session || !session.usedAt || session.endedAt) return { success: true } as const;
+    if (!session || !session.usedAt || session.endedAt || Date.now() > session.expiresAt) return { accepted: false, reason: "sessao_inativa" } as const;
     const admin = await getPlatformAdminById(session.platformAdminId);
+    if (!admin?.active) return { accepted: false, reason: "sessao_inativa" } as const;
+    if (session.mode !== "alteracao") {
+      await recordPlatformAuditLog({
+        actorAdminId: session.platformAdminId,
+        actorLabel: actorLabelFor(admin, session.platformAdminId),
+        action: "support.write_denied",
+        entityType: "restaurant",
+        entityId: ctx.restaurant.id,
+        after: { supportSessionId: session.id, mode: session.mode, procedurePath: input.procedurePath },
+        ip: session.issuedFromIp ?? undefined,
+      });
+      return { accepted: false, reason: "modo_leitura" } as const;
+    }
     await recordPlatformAuditLog({
       actorAdminId: session.platformAdminId,
       actorLabel: actorLabelFor(admin, session.platformAdminId),
       action: "support.write",
       entityType: "restaurant",
       entityId: ctx.restaurant.id,
-      after: { supportSessionId: session.id, procedurePath: input.procedurePath },
+      after: { supportSessionId: session.id, mode: session.mode, procedurePath: input.procedurePath, input: input.summary },
       ip: session.issuedFromIp ?? undefined,
     });
-    return { success: true } as const;
+    return { accepted: true } as const;
   }),
 
   end: restaurantProcedure.input(z.object({ supportSessionId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {

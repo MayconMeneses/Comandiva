@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRestaurantFromPublicSignup } from "./db/publicSignup";
 
 /**
@@ -93,12 +93,17 @@ describe("createRestaurantFromPublicSignup", () => {
 
 describe("public.signup (rota)", () => {
   const input = { name: "Pizzaria do Zé", planKey: "profissional" as const, contactName: "José", contactEmail: "ze@exemplo.com", contactPhone: "(88) 99940-1565" };
-  const caller = async () => {
+  // Importa o router UMA vez, num beforeAll com prazo próprio, e reaproveita. Importar dentro do
+  // teste (vi.resetModules + import dinâmico) carregava o grafo inteiro dentro do limite de 5 s do
+  // teste e estourava com a máquina carregada; o teste que expirava ainda terminava depois e
+  // consumia os mocks do teste seguinte (falha em cascata).
+  let publicRouter: Awaited<typeof import("./routers/public")>["publicRouter"];
+  beforeAll(async () => {
     vi.doMock("./db/publicSignup", () => ({ createRestaurantFromPublicSignup: mocks.createFromSignup }));
     vi.resetModules();
-    const { publicRouter } = await import("./routers/public");
-    return publicRouter.createCaller({ req: { ip: "203.0.113.9" } } as never);
-  };
+    ({ publicRouter } = await import("./routers/public"));
+  }, 60_000);
+  const caller = async () => publicRouter.createCaller({ req: { ip: "203.0.113.9" } } as never);
 
   beforeEach(() => {
     vi.clearAllMocks();

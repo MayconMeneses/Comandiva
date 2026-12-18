@@ -1,24 +1,62 @@
-import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm";
-import { generateSupportToken } from "../_core/supportToken";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { generateSupportToken, SUPPORT_REDEEM_WINDOW_MS } from "../_core/supportToken";
 import { ENV } from "../_core/env";
 import { getDb } from "./client";
-import { supportSessions } from "../../drizzle/schema";
+import { supportSessions, type SupportMode } from "../../drizzle/schema";
 
-export async function createSupportSession(input: { restaurantId: number; platformAdminId: number; issuedFromIp?: string }) {
+export async function createSupportSession(input: { restaurantId: number; platformAdminId: number; issuedFromIp?: string; mode: SupportMode; reason: string }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   const { token, tokenHash } = generateSupportToken();
   const now = Date.now();
   const expiresAt = now + ENV.supportSessionTtlMs;
-  await db.insert(supportSessions).values({
+  const [inserted] = await db.insert(supportSessions).values({
     restaurantId: input.restaurantId,
     platformAdminId: input.platformAdminId,
     tokenHash,
     issuedAt: now,
     expiresAt,
     issuedFromIp: input.issuedFromIp,
+    mode: input.mode,
+    reason: input.reason,
   });
-  return { token, expiresAt };
+  return { id: inserted.insertId, token, expiresAt };
+}
+
+/**
+ * Sessão que ocupa o restaurante: já resgatada e ainda válida, ou link emitido que ainda pode ser
+ * resgatado (3 min). Com beforeId, só olha sessões mais antigas que a informada — usado depois do
+ * insert para decidir, de forma determinística, quem vence quando dois operadores abrem ao mesmo tempo.
+ */
+export async function findBlockingSupportSession(restaurantId: number, options: { beforeId?: number } = {}) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const now = Date.now();
+  const conditions = [
+    eq(supportSessions.restaurantId, restaurantId),
+    isNull(supportSessions.endedAt),
+    gt(supportSessions.expiresAt, now),
+    or(isNotNull(supportSessions.usedAt), gt(supportSessions.issuedAt, now - SUPPORT_REDEEM_WINDOW_MS)),
+  ];
+  if (options.beforeId !== undefined) conditions.push(lt(supportSessions.id, options.beforeId));
+  const [session] = await db.select().from(supportSessions).where(and(...conditions)).orderBy(asc(supportSessions.id)).limit(1);
+  return session;
+}
+
+/** Link ainda não resgatado do mesmo operador neste restaurante (cliquei duas vezes): é substituído pelo novo. */
+export async function endPendingSupportLinks(restaurantId: number, platformAdminId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  await db
+    .update(supportSessions)
+    .set({ endedAt: Date.now() })
+    .where(and(eq(supportSessions.restaurantId, restaurantId), eq(supportSessions.platformAdminId, platformAdminId), isNull(supportSessions.usedAt), isNull(supportSessions.endedAt)));
+}
+
+export async function setSupportSessionMode(supportSessionId: number, mode: SupportMode) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  await db.update(supportSessions).set({ mode }).where(eq(supportSessions.id, supportSessionId));
 }
 
 /**

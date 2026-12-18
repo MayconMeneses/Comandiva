@@ -9,6 +9,8 @@ export function ConfirmDialog({
   confirmLabel = "Confirmar",
   danger,
   pending,
+  confirmDisabled,
+  children,
   onConfirm,
   onCancel,
 }: {
@@ -18,6 +20,10 @@ export function ConfirmDialog({
   confirmLabel?: string;
   danger?: boolean;
   pending?: boolean;
+  /** Desabilita só o botão de confirmar (ex.: campo obrigatório ainda vazio). */
+  confirmDisabled?: boolean;
+  /** Campos extras entre a descrição e os botões (opcional). */
+  children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -37,9 +43,10 @@ export function ConfirmDialog({
       <div className="w-full max-w-sm rounded-xl border border-border bg-paper-raised p-5 shadow-xl" onClick={event => event.stopPropagation()}>
         <h2 className="text-base font-semibold text-ink">{title}</h2>
         <p className="mt-2 text-sm leading-6 text-ink-soft">{description}</p>
+        {children ? <div className="mt-4">{children}</div> : null}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="outline" onClick={onCancel} disabled={pending}>Cancelar</Button>
-          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={pending}>{pending ? "Aplicando…" : confirmLabel}</Button>
+          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={pending || confirmDisabled}>{pending ? "Aplicando…" : confirmLabel}</Button>
         </div>
       </div>
     </div>

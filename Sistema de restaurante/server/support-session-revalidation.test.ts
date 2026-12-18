@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 vi.mock("./_core/env", () => ({ ENV: { saasCoreUrl: "https://painel.exemplo.com/", saasCoreApiKey: "rk_live_teste", supportSessionSecret: "s".repeat(40) } }));
 
-import { SUPPORT_STATUS_CACHE_MS, clearSupportStatusCache, isSupportSessionStillActive } from "./_core/supportSession";
+import { SUPPORT_STATUS_CACHE_MS, clearSupportStatusCache, forgetSupportStatus, getSupportSessionStatus, isSupportSessionStillActive } from "./_core/supportSession";
 
 const fetchMock = vi.fn();
 
@@ -59,5 +59,28 @@ describe("isSupportSessionStillActive", () => {
 
     fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
     await expect(isSupportSessionStillActive(3, 1_000)).resolves.toBe(false);
+  });
+});
+
+describe("getSupportSessionStatus — modo vindo do master", () => {
+  it("devolve o modo de alteração quando o master libera", async () => {
+    answer({ active: true, mode: "alteracao" });
+    await expect(getSupportSessionStatus(9, 1_000)).resolves.toEqual({ active: true, mode: "alteracao" });
+  });
+
+  it("modo ausente (master antigo) ou desconhecido vale como somente leitura", async () => {
+    answer({ active: true });
+    await expect(getSupportSessionStatus(10, 1_000)).resolves.toEqual({ active: true, mode: "leitura" });
+    answer({ active: true, mode: "ADMIN" });
+    await expect(getSupportSessionStatus(11, 1_000)).resolves.toEqual({ active: true, mode: "leitura" });
+  });
+
+  it("forgetSupportStatus força nova consulta antes do cache vencer", async () => {
+    answer({ active: true, mode: "alteracao" });
+    await getSupportSessionStatus(12, 1_000);
+    forgetSupportStatus(12);
+    answer({ active: true, mode: "leitura" });
+    await expect(getSupportSessionStatus(12, 1_001)).resolves.toEqual({ active: true, mode: "leitura" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

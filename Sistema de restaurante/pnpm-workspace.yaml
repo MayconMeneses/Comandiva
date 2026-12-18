@@ -13,7 +13,8 @@ overrides:
   # próprio aviso do CLI ("pnpm field ... no longer read"), exatamente a
   # migração que o comentário anterior já previa.
   fast-xml-parser: "5.11.1"
-  body-parser: "1.20.8"
+  # 2026-11-24: body-parser <1.20.9 (DoS) e qs <=6.16.0 (stringify com arrayFormat comma) -> 1.20.9 / 6.16.2.
+  body-parser: "1.20.9"
   express>path-to-regexp: "0.1.13"
   # 6.14.0 (fixado aqui até 2026-09-24) ainda era vulnerável a 3 CVEs
   # moderados/baixos do qs (DoS via array-limit bypass e via isBuffer
@@ -21,7 +22,7 @@ overrides:
   # 6.16.0. O mesmo CVE já tinha sido corrigido no saas-core (commit
   # 5a69153) — aquele commit já registrava que o app principal ficava de
   # fora porque usa um express mais antigo; fechando isso agora.
-  qs: "6.16.0"
+  qs: "6.16.2"
   # esbuild <=0.24.2 vulnerável (CORS do dev server) puxado pela cadeia
   # depreciada drizzle-kit>@esbuild-kit/esm-loader>@esbuild-kit/core-utils
   # (drizzle-kit já usa esbuild ^0.25.4 direto — isso converge tudo pra
@@ -43,6 +44,15 @@ overrides:
   # source-map-js <1.2.2: DoS de event-loop (GHSA-68fv-2mgg-jv7q, severidade alta), puxado por
   # vite/postcss/tailwind — só toolchain de build, mas fecha o aviso do pnpm audit (2026-10-10).
   source-map-js: ">=1.2.2"
+
+  # 2026-11-24: ferramentas de teste/build (não vão para produção).
+  # undici <8.12.2 (via jsdom), fast-uri <3.1.9 e serialize-javascript <7.1.3 (via workbox-build).
+  jsdom>undici: "^8.13.1"
+  fast-uri: "^3.1.9"
+  serialize-javascript: "^7.1.3"
+  # 2026-12-17: cross-spawn <7.1.0, injecao de comando no Windows (GHSA-ghv9-86vm-4v8m, CRITICO no pnpm audit).
+  # So ferramentas de lint/build (eslint e afins), nao vai para producao.
+  cross-spawn: "^7.1.0"
 
 allowBuilds:
   esbuild: true

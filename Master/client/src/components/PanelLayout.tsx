@@ -6,16 +6,23 @@ import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 
 const NAV_ITEMS = [
-  { label: "Dashboard", path: "/", area: null },
+  // Mesma área que o servidor exige em masterPanel.dashboard (números de cobrança/MRR).
+  { label: "Dashboard", path: "/", area: "billing" },
   { label: "Restaurantes", path: "/restaurantes", area: "restaurantes" },
   { label: "Planos", path: "/planos", area: "planos" },
   { label: "Auditoria", path: "/auditoria", area: "auditoria" },
   { label: "Equipe", path: "/equipe", area: "equipe" },
   { label: "Manutenção", path: "/manutencao", area: "manutencao" },
+  { label: "Saúde", path: "/saude", area: "manutencao" },
   { label: "Aparência", path: "/aparencia", area: "aparencia" },
-  // Sem área de permissão: todo admin logado cuida da própria segurança (2FA, sessões).
+  // Sem área de permissão: todo admin logado cuida da própria segurança (verificação de segurança, sessões).
   { label: "Segurança", path: "/seguranca", area: null },
 ] as const;
+
+/** Primeira página do menu que a conta pode abrir (Segurança sempre pode). Usada quando a raiz não é permitida. */
+export function firstAllowedPath(permissions: readonly string[]): string {
+  return NAV_ITEMS.find(item => !item.area || permissions.includes(item.area))?.path ?? "/seguranca";
+}
 
 export function PanelLayout({ children }: { children: React.ReactNode }) {
   useNoIndex();
@@ -27,18 +34,24 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
     // pro site comercial, não pro formulário de login do Painel Master (que
     // é uma ferramenta interna, não a porta de entrada pro público). Em
     // qualquer outra rota do Painel Master, mantém o comportamento normal.
-    if (!loading && !admin) setLocation(location === "/" ? "/comercial" : "/login");
+    // Navegação COMPLETA (não setLocation): o roteador deste app só conhece o
+    // site comercial antigo; com COMMERCIAL_SITE=futurista quem responde
+    // /comercial é o servidor, então é ele que precisa ser consultado.
+    if (!loading && !admin) {
+      if (location === "/") window.location.replace("/comercial");
+      else setLocation("/login");
+    }
   }, [loading, admin, location, setLocation]);
 
-  // PLATFORM_REQUIRE_2FA=true e conta sem 2FA: só a tela Segurança funciona (o servidor também barra o resto).
+  // PLATFORM_REQUIRE_2FA=true e conta sem a verificação de segurança: só a tela Segurança funciona (o servidor também barra o resto).
   useEffect(() => {
-    if (!loading && admin?.mustSetupTotp && location !== "/seguranca") setLocation("/seguranca");
+    if (!loading && admin?.mustSetupSecurity && location !== "/seguranca") setLocation("/seguranca");
   }, [loading, admin, location, setLocation]);
 
   // Único ponto de montagem pra todas as páginas do Painel Master — aplica a
   // aparência salva assim que carrega (sem chamada nenhuma se não estiver
   // logado, `enabled: Boolean(admin)` evita um 401 desnecessário).
-  const appearance = trpc.masterPanel.settings.getAppearance.useQuery(undefined, { enabled: Boolean(admin) && !admin?.mustSetupTotp });
+  const appearance = trpc.masterPanel.settings.getAppearance.useQuery(undefined, { enabled: Boolean(admin) && !admin?.mustSetupSecurity });
   useEffect(() => { if (admin) applyPanelTheme(appearance.data?.backgroundColor); }, [admin, appearance.data?.backgroundColor]);
 
   if (loading) return <div className="grid min-h-screen place-items-center text-ink-soft">Carregando…</div>;

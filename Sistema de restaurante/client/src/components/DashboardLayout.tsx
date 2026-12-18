@@ -89,7 +89,7 @@ export default function DashboardLayout({
   // do banner fica espremido na coluna da sidebar em vez de ocupar a
   // largura inteira no topo.
   const supportInfo = user && "viaSupportSession" in user && user.viaSupportSession
-    ? { restaurantName: user.supportRestaurantName, platformAdminEmail: user.email, expiresAt: user.supportExpiresAt }
+    ? { restaurantName: user.supportRestaurantName, platformAdminEmail: user.email, expiresAt: user.supportExpiresAt, mode: user.supportMode }
     : null;
   // Mesma queryKey da chamada em DashboardLayoutContent — react-query dedupe
   // pra uma única requisição, sem precisar passar os dados por prop. Fica

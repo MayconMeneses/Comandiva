@@ -77,23 +77,40 @@ describe("Modo Suporte — isolamento entre restaurantes", () => {
     await expect(caller.redeem({ token: RAW_TOKEN })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("logWrite audita uma escrita feita durante a sessão de suporte", async () => {
+  const SUMMARY = { fields: ["productId", "available"], ids: { productId: 1 }, codes: {}, flags: { available: false } };
+  const liveSession = (mode: "leitura" | "alteracao") => ({ id: 5, restaurantId: RESTAURANT_A_ID, platformAdminId: 1, usedAt: Date.now() - 1000, endedAt: null, expiresAt: Date.now() + 60_000, mode, issuedFromIp: null });
+
+  it("logWrite em modo alteração aceita e audita a escrita ANTES dela acontecer", async () => {
     mocks.recordPlatformAuditLog.mockClear();
-    mocks.getSupportSessionById.mockResolvedValueOnce({ id: 5, restaurantId: RESTAURANT_A_ID, platformAdminId: 1, usedAt: Date.now() - 1000, endedAt: null, issuedFromIp: null });
+    mocks.getSupportSessionById.mockResolvedValueOnce(liveSession("alteracao"));
 
     const caller = supportRouter.createCaller(restaurantContext(RESTAURANT_A_ID));
-    await expect(caller.logWrite({ supportSessionId: 5, procedurePath: "admin.saveProduct" })).resolves.toEqual({ success: true });
+    await expect(caller.logWrite({ supportSessionId: 5, procedurePath: "admin.saveProduct", summary: SUMMARY })).resolves.toEqual({ accepted: true });
 
-    expect(mocks.recordPlatformAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: "support.write", entityId: RESTAURANT_A_ID, after: { supportSessionId: 5, procedurePath: "admin.saveProduct" } }));
+    expect(mocks.recordPlatformAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: "support.write", entityId: RESTAURANT_A_ID, after: { supportSessionId: 5, mode: "alteracao", procedurePath: "admin.saveProduct", input: SUMMARY } }));
   });
 
-  it("logWrite é tolerante a sessão já encerrada ou inexistente (não audita)", async () => {
+  it("logWrite em modo leitura recusa e registra a tentativa negada", async () => {
+    mocks.recordPlatformAuditLog.mockClear();
+    mocks.getSupportSessionById.mockResolvedValueOnce(liveSession("leitura"));
+
+    const caller = supportRouter.createCaller(restaurantContext(RESTAURANT_A_ID));
+    await expect(caller.logWrite({ supportSessionId: 5, procedurePath: "admin.saveProduct", summary: SUMMARY })).resolves.toEqual({ accepted: false, reason: "modo_leitura" });
+    expect(mocks.recordPlatformAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: "support.write_denied" }));
+  });
+
+  it("logWrite recusa sessão já encerrada ou inexistente (sem auditar escrita)", async () => {
     mocks.recordPlatformAuditLog.mockClear();
     mocks.getSupportSessionById.mockResolvedValueOnce(undefined);
 
     const caller = supportRouter.createCaller(restaurantContext(RESTAURANT_A_ID));
-    await expect(caller.logWrite({ supportSessionId: 999, procedurePath: "admin.saveProduct" })).resolves.toEqual({ success: true });
+    await expect(caller.logWrite({ supportSessionId: 999, procedurePath: "admin.saveProduct", summary: SUMMARY })).resolves.toEqual({ accepted: false, reason: "sessao_inativa" });
     expect(mocks.recordPlatformAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("logWrite rejeita resumo com texto livre (dado operacional nunca vai ao Master)", async () => {
+    const caller = supportRouter.createCaller(restaurantContext(RESTAURANT_A_ID));
+    await expect(caller.logWrite({ supportSessionId: 5, procedurePath: "admin.saveProduct", summary: { ...SUMMARY, codes: { name: "Pizza de calabresa" } } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("token expirado é rejeitado mesmo nunca tendo sido usado", async () => {

@@ -10,6 +10,7 @@ import { masterPanelBillingRouter } from "./billing";
 import { masterPanelTeamRouter } from "./team";
 import { masterPanelMaintenanceRouter } from "./maintenance";
 import { masterPanelSettingsRouter } from "./settings";
+import { masterPanelHealthRouter } from "./health";
 
 export const masterPanelRouter = router({
   auth: masterPanelAuthRouter,
@@ -23,4 +24,5 @@ export const masterPanelRouter = router({
   team: masterPanelTeamRouter,
   maintenance: masterPanelMaintenanceRouter,
   settings: masterPanelSettingsRouter,
+  health: masterPanelHealthRouter,
 });

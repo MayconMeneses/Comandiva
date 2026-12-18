@@ -1,0 +1,237 @@
+@import "tailwindcss";
+/* Só o alfabeto latino (português). Os outros subconjuntos eram embutidos como data: e a CSP do Master (font-src 'self') bloqueava. */
+
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+/*
+ * Paleta A (decisão do dono, 2026-11-12): fundos claros que alternam (--bg e --bg-alt),
+ * UMA cor de ação (azul), UM destaque quente pontual (tomate) e poucas zonas de contraste:
+ * a faixa azul-noite (--band) da cena "a vida de um pedido" e a faixa azul (--brand-band).
+ * Sem degradê, vidro, blur ou brilho. Os papéis das comandas seguem papel (é o produto real).
+ */
+:root {
+  --bg: #f6f7f8;
+  --bg-alt: #e6eefb;
+  --bg-raised: #ffffff;
+  --ink: #14181f;
+  --ink-soft: #4b5563;
+  --line: #dde2e8;
+  --line-strong: #c3cad3;
+  --accent: #0a63d8;
+  --accent-hover: #0852b5;
+  /* Marca forte (Opção A, decisão do dono, 2026-11-13): bloco azul profundo no topo, mostarda para
+     palavras-chave e destaques, verde e tomate fortes nos números de economia e de comissão. */
+  --hero: #0b4db3;
+  --mark: #ffc83d;
+  --mark-ink: #3d3410;
+  --seal: #c2410c;
+  /* Tomate: ícones, selos e ilustração. Texto quente usa --warm-ink */
+  --warm: #e8532b;
+  --warm-ink: #a8321a;
+  --tint: #fde8df;
+  /* Aliases do tema antigo: apontam para a mesma cor de ação */
+  --accent-text: var(--accent);
+  --accent-strong: var(--accent);
+  /* Comanda (papel) e faixa escura */
+  --ticket: #fbf8f1;
+  --ticket-ink: #1b1712;
+  --ticket-soft: #5f564a;
+  --band: #0f1520;
+  --band-raised: #172030;
+  --band-ink: #f3f5f8;
+  --band-soft: #a9b4c4;
+  --band-line: #263247;
+  /* Estados: cor + fundo suave. As variantes -ink valem o mesmo tom (já passam AA no claro) */
+  --ok: #0f6b3a;
+  --warn: #8a5500;
+  --late: #b8321a;
+  --ok-bg: #dff1e6;
+  --warn-bg: #fff0cc;
+  --late-bg: #fde6e4;
+  --ok-ink: var(--ok);
+  --warn-ink: var(--warn);
+  --late-ink: var(--late);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-alt: var(--bg-alt);
+  --color-bg-raised: var(--bg-raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-strong: var(--accent-strong);
+  --color-warm: var(--warm);
+  --color-warm-ink: var(--warm-ink);
+  --color-tint: var(--tint);
+  --color-ticket: var(--ticket);
+  --color-ticket-ink: var(--ticket-ink);
+  --color-ticket-soft: var(--ticket-soft);
+  --color-band: var(--band);
+  --color-band-raised: var(--band-raised);
+  --color-band-ink: var(--band-ink);
+  --color-band-soft: var(--band-soft);
+  --color-band-line: var(--band-line);
+  --color-hero: var(--hero);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
+  --color-seal: var(--seal);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-late: var(--late);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn-bg: var(--warn-bg);
+  --color-late-bg: var(--late-bg);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-ink: var(--warn-ink);
+  --color-late-ink: var(--late-ink);
+  /* Uma família só: Satoshi. font-display segue existindo como apelido. */
+  --font-display: "Satoshi", ui-sans-serif, sans-serif;
+  --font-sans: "Satoshi", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Raios: só 4, 12 e 24px (os degraus intermediários do Tailwind caem num dos três) */
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 12px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-2xl: 24px;
+  --radius-3xl: 24px;
+  /* Sombras: no máximo um fio de 1px */
+  --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 1px 0 rgba(0, 0, 0, 0.06);
+  --shadow-xl: 0 1px 0 rgba(0, 0, 0, 0.06);
+  --shadow-2xl: 0 1px 0 rgba(0, 0, 0, 0.06);
+}
+
+/* Papel liso: cor chapada, sem degradê nem camada fixa */
+html {
+  background-color: var(--bg);
+  min-height: 100%;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  margin: 0;
+  overflow-x: clip;
+}
+::selection { background: var(--accent); color: #fff; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Dados (preço, código, hora) em JetBrains Mono com números tabulares */
+@layer utilities {
+  .font-mono { font-variant-numeric: tabular-nums; }
+}
+
+/* Rolagem nativa; âncoras com rolagem suave (desligada para quem pede menos movimento) */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Borda serrilhada de comanda impressa */
+.ticket-edge {
+  --tooth: 6px;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x,
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat;
+}
+
+
+@keyframes live-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .25; }
+}
+.live-dot { animation: live-dot 1.6s ease-in-out infinite; }
+
+
+/* Slider da calculadora: trilho preenchido até o valor (--pct) */
+.range-comanda {
+  -webkit-appearance: none;
+  appearance: none;
+  /* Área de toque de 44px; o trilho visível continua fino (6px) */
+  height: 44px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--pct), var(--line-strong) var(--pct)) center / 100% 6px no-repeat;
+  cursor: pointer;
+}
+.range-comanda::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--ink);
+  border: 6px solid var(--accent);
+  
+  transition: transform .2s cubic-bezier(.32,.72,0,1);
+}
+.range-comanda::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  border: 6px solid var(--accent);
+}
+.range-comanda:active::-webkit-slider-thumb { transform: scale(1.12); }
+
+/* Assinatura manuscrita (Mrs Saint Delafield, OFL — subconjunto só com as letras de "Maycon Meneses") */
+@font-face { font-family: "Signature"; src: url("/fonts/signature.woff2") format("woff2"); font-display: swap; }
+
+/* Papel térmico: ruído bem leve por cima da cor */
+.paper-texture {
+  background-color: var(--ticket);
+  background-image: url("/paper-grain.webp");
+}
+
+/* Tinta de carimbo: falhas irregulares (máscara de ruído) */
+.stamp-ink {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='4'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='1 1 1 1 1 0.35 1 1 0'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='4'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='1 1 1 1 1 0.35 1 1 0'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E");
+  -webkit-mask-size: 220px 120px;
+  mask-size: 220px 120px;
+}
+
+@keyframes printer-led { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.printer-led[data-busy] { animation: printer-led .5s steps(2) infinite; }
+@media (prefers-reduced-motion: reduce) { .printer-led[data-busy] { animation: none; } }
+
+#calc-title { scroll-margin-top: 9rem; }
+
+
+/* Faixa escura da cena "a vida de um pedido": só texto, linhas e acento mudam; cartões de papel seguem claros */
+.band-scope {
+  --ink: var(--band-ink);
+  --ink-soft: var(--band-soft);
+  --line: var(--band-line);
+  --accent-text: #7db4ff;
+}
+
+/* Interação de cartão: sobe 2px e a borda vira azul (foco de atenção). Sem movimento reduzido, só a cor muda. */
+.card-lift {
+  transition: translate .2s cubic-bezier(.32,.72,0,1), border-color .2s cubic-bezier(.32,.72,0,1);
+}
+.card-lift:hover { border-color: var(--accent); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card-lift:hover { translate: 0 -2px; }
+}
+
+/* Palavra-chave de título (componente Kw): destaque só pela cor, sem sublinhado nem marca-texto */
+.kw { color: var(--hero); background: none; }
+.kw-ok { color: var(--ok); }
+/* Sobre a faixa escura: texto mostarda */
+.kw-band { color: var(--mark); }
+
+/* O anel de foco azul some sobre superfície escura: branco dentro do painel do topo */
+.on-band :focus-visible { outline-color: #fff; }

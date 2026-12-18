@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Fiação do createContext: sessão de suporte inativa no master vira "sem suporte" e o cookie é apagado. */
+/** Fiação do createContext: sessão de suporte inativa no master vira "sem suporte" e o cookie é apagado; o modo vem do master. */
 const mocks = vi.hoisted(() => ({
   authenticateRequest: vi.fn(),
   verifySupportSessionToken: vi.fn(),
-  isSupportSessionStillActive: vi.fn(),
+  getSupportSessionStatus: vi.fn(),
 }));
 vi.mock("./_core/sdk", () => ({ sdk: { authenticateRequest: mocks.authenticateRequest } }));
 vi.mock("./_core/supportSession", () => ({
   verifySupportSessionToken: mocks.verifySupportSessionToken,
-  isSupportSessionStillActive: mocks.isSupportSessionStillActive,
+  getSupportSessionStatus: mocks.getSupportSessionStatus,
 }));
 vi.mock("./_core/env", () => ({ ENV: { cookieSecure: false } }));
 
@@ -29,19 +29,26 @@ beforeEach(() => {
 });
 
 describe("createContext — Modo Suporte revalidado no master", () => {
-  it("sessão ativa continua valendo", async () => {
+  it("sessão ativa continua valendo, com o modo informado pelo master", async () => {
     mocks.verifySupportSessionToken.mockResolvedValue(payload);
-    mocks.isSupportSessionStillActive.mockResolvedValue(true);
+    mocks.getSupportSessionStatus.mockResolvedValue({ active: true, mode: "alteracao" });
     const { opts, clearCookie } = options();
     const ctx = await createContext(opts);
-    expect(ctx.supportSession).toEqual(payload);
+    expect(ctx.supportSession).toEqual({ ...payload, mode: "alteracao" });
     expect(clearCookie).not.toHaveBeenCalled();
-    expect(mocks.isSupportSessionStillActive).toHaveBeenCalledWith(5);
+    expect(mocks.getSupportSessionStatus).toHaveBeenCalledWith(5);
+  });
+
+  it("sessão em somente leitura chega ao contexto como leitura", async () => {
+    mocks.verifySupportSessionToken.mockResolvedValue(payload);
+    mocks.getSupportSessionStatus.mockResolvedValue({ active: true, mode: "leitura" });
+    const ctx = await createContext(options().opts);
+    expect(ctx.supportSession?.mode).toBe("leitura");
   });
 
   it("sessão encerrada no master: sem suporte e cookie apagado", async () => {
     mocks.verifySupportSessionToken.mockResolvedValue(payload);
-    mocks.isSupportSessionStillActive.mockResolvedValue(false);
+    mocks.getSupportSessionStatus.mockResolvedValue({ active: false, mode: "leitura" });
     const { opts, clearCookie } = options();
     const ctx = await createContext(opts);
     expect(ctx.supportSession).toBeNull();
@@ -53,6 +60,6 @@ describe("createContext — Modo Suporte revalidado no master", () => {
     const { opts } = options();
     const ctx = await createContext(opts);
     expect(ctx.supportSession).toBeNull();
-    expect(mocks.isSupportSessionStillActive).not.toHaveBeenCalled();
+    expect(mocks.getSupportSessionStatus).not.toHaveBeenCalled();
   });
 });
