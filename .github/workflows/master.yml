@@ -47,7 +47,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Versão fixa (11.24.0), igual ao "packageManager" do package.json.
       - uses: pnpm/action-setup@v4
         with:
