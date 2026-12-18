@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "description": "Serviço central de planos/assinaturas do SaaS — só dados de cobrança de cada restaurante-cliente, nunca cardápio/pedidos/clientes de restaurante nenhum.",
   "scripts": {
     "sync:site": "node scripts/sync-site-comercial.mjs",
