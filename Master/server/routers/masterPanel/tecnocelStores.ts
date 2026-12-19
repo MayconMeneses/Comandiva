@@ -55,6 +55,8 @@ export const masterPanelTecnocelStoresRouter = router({
         contactEmail: input.adminEmail,
         contactPhone: input.contactPhone,
         actor: `platform_admin:${ctx.platformAdmin.email}`,
+        // D-86: o teste de 7 dias da loja conta a partir do cadastro ("Reenviar" não mexe na assinatura).
+        trialStartsNow: true,
       });
       const result = await provisionTecnocelStore({
         clientId: created.restaurantId,

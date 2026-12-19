@@ -53,6 +53,8 @@ export type CreateRestaurantInput = {
   grantTrial?: boolean;
   // Sistema do cliente (padrão Comandiva). O plano precisa ser do mesmo sistema.
   systemKey?: SystemKey;
+  // true = o teste grátis de 7 dias começa já no cadastro (loja do Tecnocel, D-86). Padrão: só na entrega.
+  trialStartsNow?: boolean;
   // Endereço da instância: no Tecnocel é a instância única (TECNOCEL_URL), gravado já no cadastro.
   deploymentUrl?: string | null;
 };
@@ -113,14 +115,15 @@ export async function createRestaurantWithSubscription(input: CreateRestaurantIn
     status: "active",
     deliveryDueAt,
     deliveredAt: null,
-    promoEligible: LAUNCH_PROMO_ACTIVE,
+    // A promoção de lançamento é do Comandiva; a loja do Tecnocel paga o valor cheio (D-86).
+    promoEligible: LAUNCH_PROMO_ACTIVE && systemKey === DEFAULT_SYSTEM,
     createdAt: now,
     updatedAt: now,
   });
   const restaurantId = Number(restaurantResult[0].insertId);
 
-  // Período "zerado" de propósito (start = end = agora): o teste grátis de
-  // verdade só passa a contar em markRestaurantDelivered, quando a
+  // Período "zerado" de propósito (start = end = agora), menos com trialStartsNow
+  // (Tecnocel: 7 dias desde já): o teste grátis de verdade só passa a contar em markRestaurantDelivered, quando a
   // configuração estiver pronta — nunca no cadastro em si. Sem trial
   // concedido (contato repetido), nasce direto em "ended": markRestaurantDelivered
   // não mexe em status != "trial", então o bloqueio (ver computeSnapshotForRestaurant)
@@ -132,7 +135,7 @@ export async function createRestaurantWithSubscription(input: CreateRestaurantIn
     status: initialStatus,
     startedAt: now,
     currentPeriodStart: now,
-    currentPeriodEnd: now,
+    currentPeriodEnd: grantTrial && input.trialStartsNow ? now + TRIAL_DAYS * DAY_MS : now,
     gateway: "MANUAL",
     createdAt: now,
     updatedAt: now,

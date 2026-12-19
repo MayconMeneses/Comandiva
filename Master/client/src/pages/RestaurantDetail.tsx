@@ -1,5 +1,6 @@
 import { ActiveSupportSessions } from "@/components/ActiveSupportSessions";
 import { PanelLayout } from "@/components/PanelLayout";
+import { MonthlyPriceForm } from "@/components/MonthlyPriceForm";
 import { TecnocelResend } from "@/components/TecnocelResend";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -292,10 +293,11 @@ export default function RestaurantDetail() {
           <p><span className="text-ink-soft">Plano atual:</span> <strong>{subscription.plan.name}</strong> ({money(subscription.plan.priceCents)}/mês)</p>
           <p><span className="text-ink-soft">Status da assinatura:</span> <Badge status={subscription.subscription.status}>{subscription.subscription.status}</Badge></p>
           <p><span className="text-ink-soft">Período atual até:</span> {new Date(subscription.subscription.currentPeriodEnd).toLocaleDateString("pt-BR")}</p>
+          {restaurant.systemKey === "tecnocel" ? <MonthlyPriceForm key={restaurant.monthlyPriceCents ?? "plano"} restaurantId={restaurantId} currentCents={restaurant.monthlyPriceCents ?? null} planCents={subscription.plan.priceCents} onDone={() => void detail.refetch()} /> : null}
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Trocar plano</p>
-            {restaurant.systemKey !== "comandiva" ? <p className="mt-1 text-xs text-ink-soft">O valor da mensalidade por loja entra numa próxima etapa do {info.name}.</p> : null}
+            {restaurant.systemKey !== "comandiva" ? <p className="mt-1 text-xs text-ink-soft">O {info.name} tem um plano só; o valor de cada loja fica em "Mensalidade desta loja".</p> : null}
             <div className="mt-2 flex flex-wrap gap-2">
               {restaurant.systemKey !== "comandiva" ? null : PLAN_KEYS.map(key => (
                 <Button key={key} variant={subscription.plan.key === key ? "primary" : "outline"} disabled={subscription.plan.key === key} onClick={() => setPendingPlan(key)}>

@@ -46,7 +46,7 @@ export const SYSTEM_INFO: Record<SystemKey, SystemInfo> = {
     newClientLabel: "Nova loja",
     requiresSecondStep: true,
     canCreateClients: true,
-    actions: { supportMode: true, delivery: false, billing: false, remoteSync: true },
+    actions: { supportMode: true, delivery: false, billing: true, remoteSync: true },
   },
 };
 

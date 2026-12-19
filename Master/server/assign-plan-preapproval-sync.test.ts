@@ -41,7 +41,8 @@ function dbStub() {
   const updateSet = vi.fn(() => ({ where: vi.fn() }));
   const insertValues = vi.fn();
   return {
-    select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [{ subscription: SUBSCRIPTION, plan: CURRENT_PLAN }] }) }) }) }),
+    // Join = assinatura + plano; select simples = restaurante sem mensalidade própria (vale o preço do plano).
+    select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [{ subscription: SUBSCRIPTION, plan: CURRENT_PLAN }] }) }), where: () => ({ limit: async () => [] }) }) }),
     update: () => ({ set: updateSet }),
     insert: () => ({ values: insertValues }),
     updateSet,

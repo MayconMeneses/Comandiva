@@ -231,12 +231,18 @@ describe("Tecnocel: ações que chegam nas próximas fases ficam recusadas no se
     expect(entryUrl).toBe(`${LOJA.deploymentUrl}/suporte/entrar#token=${"t".repeat(43)}&cliente=${LOJA.id}`);
   });
 
-  it("cobrança e entrega recusam a loja, mesmo para o owner com o segundo passo", async () => {
+  it("entrega recusa a loja, mesmo para o owner com o segundo passo (o teste dela começa no cadastro, D-86)", async () => {
     const restaurantsCaller = masterPanelRestaurantsRouter.createCaller(OWNER_COM_SEGUNDO_PASSO);
-    await expect(masterPanelBillingRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).startMercadoPagoSubscription({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     await expect(restaurantsCaller.markDelivered({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-    expect(mocks.createSubscriptionPreapproval).not.toHaveBeenCalled();
     expect(mocks.markRestaurantDelivered).not.toHaveBeenCalled();
+  });
+
+  it("fase 5: a cobrança passa a valer para a loja (o servidor segue exigindo o que exige de todos)", async () => {
+    // Sem e-mail de contato a cobrança para antes do Mercado Pago, como no Comandiva; o que importa é não ser mais a
+    // recusa por sistema (PRECONDITION_FAILED).
+    const chamada = masterPanelBillingRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).startMercadoPagoSubscription({ restaurantId: LOJA.id });
+    await expect(chamada).rejects.not.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(mocks.createSubscriptionPreapproval).not.toHaveBeenCalled();
   });
 
   it("fase 3: a sincronização com a instância vale para a loja, e trocar só a chave aqui é recusado", async () => {

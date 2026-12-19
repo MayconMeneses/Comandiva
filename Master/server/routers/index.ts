@@ -7,6 +7,7 @@ import { syncRouter } from "./sync";
 import { masterPanelRouter } from "./masterPanel";
 import { supportRouter } from "./support";
 import { publicRouter } from "./public";
+import { tecnocelRouter } from "./tecnocel";
 
 // Aninhado (não mergeRouters) porque cada arquivo é um namespace distinto
 // por natureza (sync.mySnapshot vs restaurants.create) — igual ao
@@ -23,6 +24,8 @@ export const appRouter = router({
   billing: billingRouter,
   masterPanel: masterPanelRouter,
   support: supportRouter,
+  // Só a instância do Tecnocel (resumo da mensalidade da loja, fase 5).
+  tecnocel: tecnocelRouter,
   // Único namespace sem gate (token de operador / API key / sessão de admin) —
   // ver server/routers/public.ts para o porquê de ficar isolado dos demais.
   public: publicRouter,

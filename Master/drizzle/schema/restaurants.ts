@@ -38,6 +38,9 @@ export const restaurants = mysqlTable(
     // 2 primeiros meses de mensalidade) — ver server/db/restaurants.ts::LAUNCH_PROMO_ACTIVE
     // e server/db/subscriptions.ts::startOrChangePlan.
     promoEligible: boolean("promoEligible").notNull().default(false),
+    // Mensalidade própria deste cliente, em centavos (D-84 do Tecnocel): quando preenchida, substitui o preço do
+    // plano em toda cobrança (checkout, troca de plano, fim da promoção). Nula = vale o preço do plano.
+    monthlyPriceCents: int("monthlyPriceCents"),
     notes: text("notes"),
     // Quando o status virou "cancelled" pela última vez — null se nunca foi
     // cancelado, ou se foi reativado depois (ver server/db/restaurants.ts::

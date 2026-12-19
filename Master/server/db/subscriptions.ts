@@ -5,6 +5,7 @@ import { createSubscriptionPreapproval, updateSubscriptionPreapproval } from "..
 import { applyGatewayPreapprovalAction, cancelPreapprovalIdempotent } from "./preapprovalGateway";
 import { ENV, commercialHomeUrl } from "../_core/env";
 import { getPlanByKey } from "./plans";
+import { chargedPriceCents, isAccessBlocked, isTecnocelPlan } from "./clientBilling";
 import { PLATFORM_NAME } from "../../shared/branding";
 import { sendEmailAsync } from "../_core/emailService";
 import {
@@ -31,8 +32,8 @@ const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 // 10 dias (4 tentativas) antes de cancelar a assinatura definitivamente;
 // esses 5 dias são um alerta ANTES disso, não substituem o cancelamento
 // automático deles (ver markSubscriptionPastDue/enforcePastDueGracePeriod).
-const PAST_DUE_GRACE_DAYS = 5;
-const PAST_DUE_GRACE_MS = PAST_DUE_GRACE_DAYS * 24 * 60 * 60 * 1000;
+export const PAST_DUE_GRACE_DAYS = 5;
+export const PAST_DUE_GRACE_MS = PAST_DUE_GRACE_DAYS * 24 * 60 * 60 * 1000;
 
 // Promoção de lançamento: 20% de desconto na mensalidade nos 2 primeiros
 // ciclos de cobrança, pra restaurantes que nasceram com
@@ -113,7 +114,7 @@ export async function assignPlan(input: { restaurantId: number; planKey: string;
   // restaurante com acesso ao plano novo mas cobrança automática continuando
   // no preço errado, sem nenhum aviso (achado M3 da auditoria).
   if (current.subscription.gatewaySubscriptionId && ENV.mercadoPagoAccessToken) {
-    await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: current.subscription.gatewaySubscriptionId, amountCents: planAmountCents(nextPlan.priceCents, current.subscription.promoDiscountCyclesRemaining) }).catch(error =>
+    await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: current.subscription.gatewaySubscriptionId, amountCents: planAmountCents(await chargedPriceCents(input.restaurantId, nextPlan.priceCents), current.subscription.promoDiscountCyclesRemaining) }).catch(error =>
       alertSystemError(
         "Falha ao atualizar valor da preapproval no Mercado Pago (troca manual de plano pelo Painel Master)",
         `Restaurante #${input.restaurantId}, assinatura #${current.subscription.id}, novo plano "${nextPlan.key}". Cobrança automática pode ter ficado no valor do plano antigo. ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
@@ -217,6 +218,9 @@ export async function applyPreapprovalStatus(input: { preapprovalId: string; mpS
   // status local para "suspended" (nem um "cancelled" encerrar o acesso) antes
   // do fim do período já pago. Quem finaliza é applyDueScheduledChanges.
   if (subscription.status === "cancel_at_period_end" && (nextStatus === "suspended" || nextStatus === "canceled")) return { found: true as const, applied: false as const };
+  // Loja do Tecnocel (D-86): checkout aberto no teste e ainda não autorizado não tira o teste. Ela segue em "trial" até
+  // o fim dos 7 dias (a reconciliação a encerra) ou até o Mercado Pago autorizar. O Comandiva segue como sempre.
+  if (nextStatus === "payment_pending" && subscription.status === "trial" && (await isTecnocelPlan(subscription.planId))) return { found: true as const, applied: false as const };
 
   const wasPastDue = subscription.status === "past_due";
   const updates: Partial<typeof subscriptions.$inferInsert> = { status: nextStatus, gatewayCustomerId: input.payerId != null ? String(input.payerId) : subscription.gatewayCustomerId, updatedAt: Date.now() };
@@ -250,7 +254,7 @@ export async function applyPreapprovalStatus(input: { preapprovalId: string; mpS
     sendTelegramMessageAsync(buildSubscriptionRecoveredMessage({ restaurantId: subscription.restaurantId, restaurantName }));
     if (contact?.contactEmail) {
       const [plan] = await db.select().from(plans).where(eq(plans.id, updates.planId ?? subscription.planId)).limit(1);
-      sendEmailAsync(contact.contactEmail, "paymentRecovered", { customerName: contact.contactName || contact.name, restaurantName, amountCents: plan?.priceCents ?? 0, actionUrl: contact.deploymentUrl || commercialHomeUrl });
+      sendEmailAsync(contact.contactEmail, "paymentRecovered", { customerName: contact.contactName || contact.name, restaurantName, amountCents: plan ? await chargedPriceCents(subscription.restaurantId, plan.priceCents) : 0, actionUrl: contact.deploymentUrl || commercialHomeUrl });
     }
   } else if (nextStatus === "canceled" && subscription.status !== "canceled") {
     sendTelegramMessageAsync(buildSubscriptionCanceledMessage({ restaurantId: subscription.restaurantId, restaurantName }));
@@ -284,7 +288,7 @@ export async function markSubscriptionPastDue(subscriptionId: number): Promise<v
       customerName: contact.contactName || contact.name,
       restaurantName: contact.name,
       planName: plan?.name ?? "",
-      amountCents: plan?.priceCents ?? 0,
+      amountCents: plan ? await chargedPriceCents(subscription.restaurantId, plan.priceCents) : 0,
       dueDate: now,
       graceDays: PAST_DUE_GRACE_DAYS,
       actionUrl: contact.deploymentUrl || commercialHomeUrl,
@@ -440,7 +444,7 @@ export async function applyDueScheduledChanges(subscriptionId: number): Promise<
     if (subscription.gatewaySubscriptionId && ENV.mercadoPagoAccessToken) {
       const [targetPlan] = await db.select().from(plans).where(eq(plans.id, targetPlanId)).limit(1);
       if (targetPlan) {
-        await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: subscription.gatewaySubscriptionId, amountCents: planAmountCents(targetPlan.priceCents, subscription.promoDiscountCyclesRemaining) }).catch(error =>
+        await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: subscription.gatewaySubscriptionId, amountCents: planAmountCents(await chargedPriceCents(subscription.restaurantId, targetPlan.priceCents), subscription.promoDiscountCyclesRemaining) }).catch(error =>
           alertSystemError(
             "Falha ao atualizar valor da preapproval no Mercado Pago (downgrade agendado aplicado)",
             `Restaurante #${subscription.restaurantId}, assinatura #${subscription.id}, novo plano #${targetPlanId}. ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
@@ -471,7 +475,7 @@ export async function applyDueScheduledChanges(subscriptionId: number): Promise<
         if (subscription.gatewaySubscriptionId && ENV.mercadoPagoAccessToken) {
           const [currentPlan] = await db.select().from(plans).where(eq(plans.id, subscription.planId)).limit(1);
           if (currentPlan) {
-            await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: subscription.gatewaySubscriptionId, amountCents: currentPlan.priceCents }).catch(error =>
+            await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: subscription.gatewaySubscriptionId, amountCents: await chargedPriceCents(subscription.restaurantId, currentPlan.priceCents) }).catch(error =>
               alertSystemError(
                 "Falha ao restaurar preço cheio após fim da promoção de lançamento",
                 `Restaurante #${subscription.restaurantId}, assinatura #${subscription.id}. ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
@@ -508,15 +512,18 @@ export async function startOrChangePlan(input: { restaurantId: number; planKey: 
   if (!targetPlan || targetPlan.systemKey !== current.plan.systemKey) throw new Error(`Plano "${input.planKey}" não encontrado.`);
   if (!ENV.mercadoPagoAccessToken) throw new Error("Cobrança automática não está configurada.");
 
-  if (targetPlan.id === current.plan.id) {
+  const hasGoodStandingSubscription = current.subscription.status === "active" && Boolean(current.subscription.gatewaySubscriptionId);
+  // O Tecnocel tem um plano só: "assinar o plano atual" fora de dia (teste, teste vencido, cancelada...) é o próprio
+  // pagamento da mensalidade e segue para o checkout abaixo. No Comandiva, escolher o plano atual continua sem efeito.
+  const tecnocelPaying = targetPlan.systemKey === "tecnocel" && !hasGoodStandingSubscription;
+
+  if (targetPlan.id === current.plan.id && !tecnocelPaying) {
     if (current.subscription.scheduledPlanId) {
       await db.update(subscriptions).set({ scheduledPlanId: null, updatedAt: Date.now() }).where(eq(subscriptions.id, current.subscription.id));
       await recordEvent(current.subscription.id, "downgrade_cancelled", { scheduledPlanId: current.subscription.scheduledPlanId }, { scheduledPlanId: null }, input.actor);
     }
     return { applied: true };
   }
-
-  const hasGoodStandingSubscription = current.subscription.status === "active" && Boolean(current.subscription.gatewaySubscriptionId);
 
   if (!hasGoodStandingSubscription) {
     // Primeira assinatura de verdade (ou recuperando de um estado ruim) — cria
@@ -534,7 +541,8 @@ export async function startOrChangePlan(input: { restaurantId: number; planKey: 
       });
     }
     const promoEligible = await isRestaurantPromoEligible(input.restaurantId);
-    const amountCents = promoEligible ? Math.round(targetPlan.priceCents * (1 - LAUNCH_PROMO_DISCOUNT_RATE)) : targetPlan.priceCents;
+    const basePriceCents = await chargedPriceCents(input.restaurantId, targetPlan.priceCents);
+    const amountCents = promoEligible ? Math.round(basePriceCents * (1 - LAUNCH_PROMO_DISCOUNT_RATE)) : basePriceCents;
     const preapproval = await createSubscriptionPreapproval({
       accessToken: ENV.mercadoPagoAccessToken,
       reason: `Assinatura ${PLATFORM_NAME} — plano ${targetPlan.name}`,
@@ -565,7 +573,7 @@ export async function startOrChangePlan(input: { restaurantId: number; planKey: 
   }
 
   if (targetPlan.position > current.plan.position) {
-    await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: current.subscription.gatewaySubscriptionId!, amountCents: planAmountCents(targetPlan.priceCents, current.subscription.promoDiscountCyclesRemaining) });
+    await updateSubscriptionPreapproval({ accessToken: ENV.mercadoPagoAccessToken, preapprovalId: current.subscription.gatewaySubscriptionId!, amountCents: planAmountCents(await chargedPriceCents(input.restaurantId, targetPlan.priceCents), current.subscription.promoDiscountCyclesRemaining) });
     await db.update(subscriptions).set({ planId: targetPlan.id, scheduledPlanId: null, updatedAt: Date.now() }).where(eq(subscriptions.id, current.subscription.id));
     await recordEvent(current.subscription.id, "plan_upgraded", { planKey: current.plan.key }, { planKey: targetPlan.key }, input.actor);
     const contact = await getRestaurantContact(input.restaurantId);
@@ -753,10 +761,10 @@ export async function computeSnapshotForRestaurant(restaurantId: number): Promis
   // iniciar a troca de plano e não terminar (achado C1). O laço abaixo joga
   // toda feature bloqueada em lockedFeatures automaticamente, sem duplicar
   // lógica.
-  const isTrialExpiredUnpaid = subscription.status === "ended";
-  const isSubscriptionInactive = subscription.status === "canceled" || subscription.status === "suspended" || subscription.status === "payment_pending";
+  // A regra fica em clientBilling.isAccessBlocked (o resumo do Tecnocel usa a mesma).
   const isPastDueBlocked = await isPastDueGraceExpired(subscription);
-  const currentPlanFeatureIds = isTrialExpiredUnpaid || isSubscriptionInactive || isPastDueBlocked ? new Set<string>() : new Set(allPlanFeatures.filter(row => row.planId === plan.id).map(row => row.featureId));
+  const blocked = isAccessBlocked({ status: subscription.status, pastDueBlocked: isPastDueBlocked });
+  const currentPlanFeatureIds = blocked ? new Set<string>() : new Set(allPlanFeatures.filter(row => row.planId === plan.id).map(row => row.featureId));
 
   const includedFeatures: string[] = [];
   const lockedFeatures: LicenseSnapshot["lockedFeatures"] = {};

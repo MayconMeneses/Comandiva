@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { attachMercadoPagoPreapproval, getSubscriptionForRestaurant } from "../../db/subscriptions";
+import { chargedPriceCents } from "../../db/clientBilling";
+import { setMonthlyPrice } from "../../db/monthlyPrice";
 import { recordPlatformAuditLog } from "../../db/auditLog";
 import { createSubscriptionPreapproval } from "../../_core/mercadoPagoBilling";
 import { ENV } from "../../_core/env";
@@ -16,9 +18,10 @@ import { PLATFORM_NAME } from "../../../shared/branding";
  * deploymentUrl cadastrado — nunca aceita URL vinda do cliente, e nunca
  * pode ser o endereço do Painel Master (que cairia na tela de login).
  */
-export function buildAuthorizationBackUrl(deploymentUrl: string | null | undefined): string | null {
+export function buildAuthorizationBackUrl(deploymentUrl: string | null | undefined, systemKey: string = "comandiva"): string | null {
   if (!deploymentUrl || !isSafeHttpsUrl(deploymentUrl)) return null;
-  return `${deploymentUrl.replace(/\/+$/, "")}/admin/plano`;
+  // A loja do Tecnocel volta para "Sua mensalidade" (o mesmo caminho da tabela systems).
+  return `${deploymentUrl.replace(/\/+$/, "")}${systemKey === "tecnocel" ? "/mensalidade" : "/admin/plano"}`;
 }
 
 export const masterPanelBillingRouter = router({
@@ -44,7 +47,7 @@ export const masterPanelBillingRouter = router({
     if (current.subscription.status === "active" && current.subscription.gatewaySubscriptionId) {
       throw new TRPCError({ code: "CONFLICT", message: "Este restaurante já tem cobrança automática ativa no Mercado Pago. Para trocar de plano, use a troca de plano em vez de criar nova autorização." });
     }
-    const backUrl = buildAuthorizationBackUrl(restaurant.deploymentUrl);
+    const backUrl = buildAuthorizationBackUrl(restaurant.deploymentUrl, restaurant.systemKey);
     if (!backUrl) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Cadastre o endereço (https://) do restaurante antes de gerar o link de cobrança: é para lá que o cliente volta depois de autorizar." });
     }
@@ -55,7 +58,7 @@ export const masterPanelBillingRouter = router({
       externalReference: `restaurant:${restaurant.id}`,
       payerEmail: restaurant.contactEmail,
       backUrl,
-      amountCents: current.plan.priceCents,
+      amountCents: await chargedPriceCents(restaurant.id, current.plan.priceCents),
     });
     const actor = `platform_admin:${ctx.platformAdmin.email}`;
     await attachMercadoPagoPreapproval({ restaurantId: restaurant.id, preapprovalId: preapproval.id, actor });
@@ -70,4 +73,33 @@ export const masterPanelBillingRouter = router({
     });
     return { authorizationUrl: preapproval.initPoint };
   }),
+
+  /**
+   * Mensalidade própria de uma loja do Tecnocel (D-84), em centavos; null volta ao preço do plano. Com cobrança
+   * automática ativa, o valor da próxima cobrança no Mercado Pago é trocado antes; se isso falhar, nada muda aqui.
+   */
+  setMonthlyPrice: platformAdminProcedureFor("billing")
+    .input(z.object({ restaurantId: z.number().int().positive(), monthlyPriceCents: z.number().int().min(100).max(10_000_000).nullable() }))
+    .mutation(async ({ input, ctx }) => {
+      const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      assertSystemAction(restaurant.systemKey, "billing");
+      if (restaurant.systemKey !== "tecnocel") throw new TRPCError({ code: "BAD_REQUEST", message: "O valor por cliente vale só para as lojas do Tecnocel." });
+      let result;
+      try {
+        result = await setMonthlyPrice(input.restaurantId, input.monthlyPriceCents);
+      } catch (error) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: error instanceof Error ? error.message : "Não foi possível mudar o valor." });
+      }
+      await recordPlatformAuditLog({
+        actorAdminId: ctx.platformAdmin.id,
+        actorLabel: ctx.platformAdmin.email,
+        action: "restaurant.monthly_price_set",
+        entityType: "restaurant",
+        entityId: input.restaurantId,
+        before: { monthlyPriceCents: result.before },
+        after: { monthlyPriceCents: input.monthlyPriceCents, gatewayUpdated: result.gatewayUpdated },
+        ip: ctx.req.ip,
+      });
+      return { monthlyPriceCents: input.monthlyPriceCents, gatewayUpdated: result.gatewayUpdated };
+    }),
 });
