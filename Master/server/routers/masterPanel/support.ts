@@ -105,7 +105,10 @@ export const masterPanelSupportRouter = router({
     }
     const base = restaurant.deploymentUrl.replace(/\/+$/, "");
     // Token no FRAGMENTO (#token=...): o navegador nunca o envia a servidor, proxy, log nem Referer.
-    return { entryUrl: `${base}/suporte/entrar#token=${encodeURIComponent(token)}`, expiresAt, mode: input.mode };
+    // Tecnocel: todas as lojas usam o mesmo endereço, então o número do cliente vai junto para a instância saber com a
+    // chave de qual loja resgatar (T-21 do Tecnocel). Não é segredo: o redeem filtra o token pela loja da chave.
+    const cliente = restaurant.systemKey === "tecnocel" ? `&cliente=${restaurant.id}` : "";
+    return { entryUrl: `${base}/suporte/entrar#token=${encodeURIComponent(token)}${cliente}`, expiresAt, mode: input.mode };
   }),
 
   /**

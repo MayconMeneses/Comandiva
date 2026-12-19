@@ -221,14 +221,20 @@ describe("instância: só os planos do próprio sistema", () => {
 });
 
 describe("Tecnocel: ações que chegam nas próximas fases ficam recusadas no servidor", () => {
-  it("modo suporte, cobrança e entrega recusam a loja, mesmo para o owner com o segundo passo", async () => {
-    const restaurantsCaller = masterPanelRestaurantsRouter.createCaller(OWNER_COM_SEGUNDO_PASSO);
+  it("fase 4: o modo suporte abre para a loja e o link leva o número do cliente; sem o segundo passo, recusa", async () => {
+    mocks.createSupportSession.mockResolvedValue({ id: 7, token: "t".repeat(43), expiresAt: Date.now() + 3_600_000 });
     await expect(
-      masterPanelSupportRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).start({ restaurantId: LOJA.id, reason: "Ajuda com a configuração da loja", mode: "leitura" }),
-    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+      masterPanelSupportRouter.createCaller(OWNER_SEM_SEGUNDO_PASSO).start({ restaurantId: LOJA.id, reason: "Ajuda com a configuração da loja", mode: "leitura" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.createSupportSession).not.toHaveBeenCalled();
+    const { entryUrl } = await masterPanelSupportRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).start({ restaurantId: LOJA.id, reason: "Ajuda com a configuração da loja", mode: "leitura" });
+    expect(entryUrl).toBe(`${LOJA.deploymentUrl}/suporte/entrar#token=${"t".repeat(43)}&cliente=${LOJA.id}`);
+  });
+
+  it("cobrança e entrega recusam a loja, mesmo para o owner com o segundo passo", async () => {
+    const restaurantsCaller = masterPanelRestaurantsRouter.createCaller(OWNER_COM_SEGUNDO_PASSO);
     await expect(masterPanelBillingRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).startMercadoPagoSubscription({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     await expect(restaurantsCaller.markDelivered({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-    expect(mocks.createSupportSession).not.toHaveBeenCalled();
     expect(mocks.createSubscriptionPreapproval).not.toHaveBeenCalled();
     expect(mocks.markRestaurantDelivered).not.toHaveBeenCalled();
   });
