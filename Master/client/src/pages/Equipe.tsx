@@ -6,10 +6,11 @@ import { Input } from "@/components/ui/Input";
 import { usePlatformAuth } from "@/hooks/usePlatformAuth";
 import { trpc } from "@/lib/trpc";
 import { GRANTABLE_MASTER_AREAS, MASTER_AREA_LABELS, type MasterPermissionArea } from "@shared/permissions";
+import { SYSTEM_INFO, SYSTEM_KEYS, type SystemKey } from "@shared/systems";
 import { FormEvent, useState } from "react";
 
 type Role = "owner" | "member";
-type Admin = { id: number; name: string; email: string; role: Role; permissions: MasterPermissionArea[]; active: boolean; securityEnabled: boolean; lastSignedInAt: number | null };
+type Admin = { id: number; name: string; email: string; role: Role; permissions: MasterPermissionArea[]; systems: SystemKey[]; active: boolean; securityEnabled: boolean; lastSignedInAt: number | null };
 
 const ROLE_LABEL: Record<Role, string> = { owner: "Owner — acesso completo", member: "Membro — só as áreas marcadas" };
 
@@ -24,6 +25,7 @@ export default function Equipe() {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("member");
   const [permissions, setPermissions] = useState<MasterPermissionArea[]>([]);
+  const [systems, setSystems] = useState<SystemKey[]>(["comandiva"]);
   const [pendingToggle, setPendingToggle] = useState<Admin | null>(null);
 
   const refresh = () => void utils.masterPanel.team.list.invalidate();
@@ -32,21 +34,24 @@ export default function Equipe() {
   const setActive = trpc.masterPanel.team.setActive.useMutation({ onSuccess: () => { setPendingToggle(null); refresh(); } });
 
   function resetForm() {
-    setCreating(false); setEditing(null); setName(""); setEmail(""); setPassword(""); setRole("member"); setPermissions([]);
+    setCreating(false); setEditing(null); setName(""); setEmail(""); setPassword(""); setRole("member"); setPermissions([]); setSystems(["comandiva"]);
   }
   function beginCreate() {
     resetForm(); setCreating(true);
   }
   function beginEdit(a: Admin) {
-    setCreating(false); setEditing(a); setName(a.name); setEmail(a.email); setPassword(""); setRole(a.role); setPermissions(a.permissions);
+    setCreating(false); setEditing(a); setName(a.name); setEmail(a.email); setPassword(""); setRole(a.role); setPermissions(a.permissions); setSystems(a.systems);
   }
   function toggleArea(area: MasterPermissionArea) {
     setPermissions(current => (current.includes(area) ? current.filter(item => item !== area) : [...current, area]));
   }
+  function toggleSystem(key: SystemKey) {
+    setSystems(current => (current.includes(key) ? current.filter(item => item !== key) : [...current, key]));
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (editing) update.mutate({ adminId: editing.id, name, password: password || undefined, permissions: editing.role === "member" ? permissions : undefined });
-    else create.mutate({ name, email, password, role, permissions: role === "member" ? permissions : undefined });
+    if (editing) update.mutate({ adminId: editing.id, name, password: password || undefined, permissions: editing.role === "member" ? permissions : undefined, systems: editing.role === "member" ? systems : undefined });
+    else create.mutate({ name, email, password, role, permissions: role === "member" ? permissions : undefined, systems: role === "member" ? systems : undefined });
   }
 
   const saving = create.isPending || update.isPending;
@@ -97,6 +102,15 @@ export default function Equipe() {
                   <label key={area} className="flex items-center gap-2 text-sm text-ink-soft">
                     <input type="checkbox" checked={permissions.includes(area)} onChange={() => toggleArea(area)} className="h-4 w-4 rounded border-border accent-accent" />
                     {MASTER_AREA_LABELS[area]}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-3 text-xs font-semibold text-ink">Sistemas liberados</p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {SYSTEM_KEYS.map(key => (
+                  <label key={key} className="flex items-center gap-2 text-sm text-ink-soft">
+                    <input type="checkbox" checked={systems.includes(key)} onChange={() => toggleSystem(key)} className="h-4 w-4 rounded border-border accent-accent" />
+                    {SYSTEM_INFO[key].name} ({SYSTEM_INFO[key].description.toLowerCase()})
                   </label>
                 ))}
               </div>

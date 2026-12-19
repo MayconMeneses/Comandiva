@@ -1,0 +1,41 @@
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { trpc } from "@/lib/trpc";
+import { parseReais } from "@shared/reais";
+import { useState } from "react";
+
+const money = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
+
+/**
+ * Mensalidade desta loja do Tecnocel (D-84): substitui o preço do plano. Vazio volta ao preço do plano. Com cobrança
+ * automática ativa, o servidor troca antes o valor da próxima cobrança no Mercado Pago.
+ */
+export function MonthlyPriceForm({ restaurantId, currentCents, planCents, onDone }: { restaurantId: number; currentCents: number | null; planCents: number; onDone: () => void }) {
+  const [texto, setTexto] = useState(currentCents == null ? "" : (currentCents / 100).toFixed(2).replace(".", ","));
+  const salvar = trpc.masterPanel.billing.setMonthlyPrice.useMutation({ onSuccess: onDone });
+  const centavos = texto.trim() === "" ? null : parseReais(texto);
+  const invalido = texto.trim() !== "" && (centavos === null || centavos < 100);
+
+  return (
+    <div className="rounded-lg border border-border bg-paper p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Mensalidade desta loja</p>
+      <p className="mt-1 text-xs text-ink-soft">
+        Hoje: <strong>{money(currentCents ?? planCents)}</strong>{currentCents == null ? " (preço do plano)" : " (valor próprio)"}. Deixe vazio para voltar ao preço do plano.
+      </p>
+      <form
+        className="mt-2 flex flex-wrap items-center gap-2"
+        onSubmit={event => {
+          event.preventDefault();
+          if (!invalido) salvar.mutate({ restaurantId, monthlyPriceCents: centavos });
+        }}
+      >
+        <label className="sr-only" htmlFor="mensalidade-loja">Valor da mensalidade (R$)</label>
+        <Input id="mensalidade-loja" inputMode="decimal" placeholder="Ex.: 129,90" className="max-w-[10rem]" value={texto} onChange={event => setTexto(event.target.value)} />
+        <Button type="submit" disabled={invalido || salvar.isPending}>{salvar.isPending ? "Salvando…" : "Salvar valor"}</Button>
+      </form>
+      {invalido ? <p className="mt-2 text-xs text-red-700">Informe um valor a partir de R$ 1,00, como 129,90.</p> : null}
+      {salvar.error ? <p className="mt-2 text-xs text-red-700">{salvar.error.message}</p> : null}
+      {salvar.data ? <p className="mt-2 text-xs text-emerald-700">Valor salvo{salvar.data.gatewayUpdated ? " e atualizado no Mercado Pago" : ""}.</p> : null}
+    </div>
+  );
+}

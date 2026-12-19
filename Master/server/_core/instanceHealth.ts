@@ -13,6 +13,8 @@ export type HealthStatus = "up" | "slow" | "down" | "no_url";
 export type InstanceHealth = {
   restaurantId: number;
   name: string;
+  /** Sistema do cliente (shared/systems.ts): a tela Saúde só mostra os sistemas que a conta enxerga. */
+  systemKey: string;
   status: HealthStatus;
   responseMs: number | null;
   version: string | null;
@@ -24,7 +26,7 @@ export type InstanceHealth = {
   lastAlertAt: number | null;
 };
 
-export type HealthTarget = { id: number; name: string; deploymentUrl: string | null };
+export type HealthTarget = { id: number; name: string; deploymentUrl: string | null; systemKey?: string };
 export type HealthDeps = {
   fetchFn: typeof fetch;
   loadTargets: () => Promise<HealthTarget[]>;
@@ -49,7 +51,7 @@ let running: Promise<void> | null = null;
 async function loadActiveTargets(): Promise<HealthTarget[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select({ id: restaurants.id, name: restaurants.name, deploymentUrl: restaurants.deploymentUrl }).from(restaurants).where(eq(restaurants.status, "active"));
+  return db.select({ id: restaurants.id, name: restaurants.name, deploymentUrl: restaurants.deploymentUrl, systemKey: restaurants.systemKey }).from(restaurants).where(eq(restaurants.status, "active"));
 }
 
 const defaultDeps: HealthDeps = { fetchFn: (...args) => fetch(...args), loadTargets: loadActiveTargets, notify: sendTelegramMessageAsync, now: () => Date.now() };
@@ -92,12 +94,13 @@ async function probe(base: string, deps: HealthDeps): Promise<Probe> {
 }
 
 function blank(target: HealthTarget): InstanceHealth {
-  return { restaurantId: target.id, name: target.name, status: "no_url", responseMs: null, version: null, commit: null, lastCheckAt: null, downSince: null, consecutiveFailures: 0, alertedDown: false, lastAlertAt: null };
+  return { restaurantId: target.id, name: target.name, systemKey: target.systemKey ?? "comandiva", status: "no_url", responseMs: null, version: null, commit: null, lastCheckAt: null, downSince: null, consecutiveFailures: 0, alertedDown: false, lastAlertAt: null };
 }
 
 async function checkOne(target: HealthTarget, deps: HealthDeps): Promise<void> {
   const entry = state.get(target.id) ?? blank(target);
   entry.name = target.name;
+  entry.systemKey = target.systemKey ?? "comandiva";
   const now = deps.now();
   const base = normalizeBase(target.deploymentUrl);
   state.set(target.id, entry);
@@ -172,8 +175,9 @@ const STATUS_ORDER: Record<HealthStatus, number> = { down: 0, slow: 1, no_url: 2
 
 export type HealthItem = Omit<InstanceHealth, "alertedDown" | "lastAlertAt" | "consecutiveFailures">;
 
-export function getHealthSnapshot(): { lastRunAt: number | null; items: HealthItem[] } {
+export function getHealthSnapshot(systems?: readonly string[]): { lastRunAt: number | null; items: HealthItem[] } {
   const items = Array.from(state.values())
+    .filter(item => !systems || systems.includes(item.systemKey))
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name))
     .map(({ alertedDown: _a, lastAlertAt: _l, consecutiveFailures: _c, ...rest }) => rest);
   return { lastRunAt, items };

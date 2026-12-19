@@ -79,6 +79,12 @@ export const ENV = {
   // clientes em potencial) mas nunca vira o bloqueio total. Lista separada
   // por vírgula de restaurantId; em branco = nenhum restaurante tem esse
   // tratamento especial.
+  // Tecnocel (fase 3 do plano MASTER_LOJAS): endereço da instância única (https) e o segredo HMAC do cadastro de loja
+  // (o mesmo TECNOCEL_PROVISION_SECRET do .env do Tecnocel, 32+ caracteres). Em branco = cadastro de loja desligado.
+  // TECNOCEL_ALLOW_HTTP=true só fora de produção, para o teste local de ponta a ponta (http://localhost).
+  tecnocelUrl: (process.env.TECNOCEL_URL ?? "").trim().replace(/\/+$/, ""),
+  tecnocelProvisionSecret: process.env.TECNOCEL_PROVISION_SECRET ?? "",
+  tecnocelAllowHttp: process.env.NODE_ENV !== "production" && process.env.TECNOCEL_ALLOW_HTTP === "true",
   internalDemoRestaurantIds: (process.env.INTERNAL_DEMO_RESTAURANT_IDS ?? "").split(",").map(id => Number(id.trim())).filter(id => Number.isInteger(id) && id > 0),
 };
 

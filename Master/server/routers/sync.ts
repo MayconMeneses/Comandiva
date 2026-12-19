@@ -8,5 +8,6 @@ export const syncRouter = router({
   // Catálogo público de planos (preço/features/limites de todos, não só o
   // atual) — usado pela tela "Meu Plano" de cada restaurante pra montar a
   // comparação. Mesma informação pra todo mundo, sem dado sensível.
-  plans: restaurantProcedure.query(() => listPlansWithFeaturesAndLimitsCached()),
+  // Cada instância só vê os planos do próprio sistema (um restaurante não recebe os planos do Tecnocel e vice-versa).
+  plans: restaurantProcedure.query(async ({ ctx }) => (await listPlansWithFeaturesAndLimitsCached()).filter(plan => plan.systemKey === ctx.restaurant.systemKey)),
 });

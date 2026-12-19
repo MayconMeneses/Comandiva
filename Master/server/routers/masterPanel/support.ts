@@ -14,6 +14,7 @@ import { getPlatformAdminById } from "../../db/platformAdmins";
 import { recordPlatformAuditLog } from "../../db/auditLog";
 import { buildSupportEntryMessage, buildSupportModeChangedMessage, sendTelegramMessageAsync } from "../../_core/telegramService";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
+import { allowedSystems, assertRestaurantAccess, assertSystemAction } from "../../_core/systemAccess";
 import { SUPPORT_MODES } from "../../../drizzle/schema";
 
 // Motivo obrigatório (10 a 200 caracteres) ao abrir ou liberar alteração: espaços repetidos e quebras de linha
@@ -52,8 +53,8 @@ async function refuseSecondSession(
 
 export const masterPanelSupportRouter = router({
   start: platformAdminProcedureFor("modo_suporte").input(z.object({ restaurantId: z.number().int().positive(), reason: supportReasonSchema, mode: z.enum(SUPPORT_MODES).default("leitura") })).mutation(async ({ input, ctx }) => {
-    const restaurant = await getRestaurantById(input.restaurantId);
-    if (!restaurant) throw new TRPCError({ code: "NOT_FOUND", message: "Restaurante não encontrado." });
+    const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+    assertSystemAction(restaurant.systemKey, "supportMode");
     if (restaurant.status !== "active") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Este restaurante está suspenso/cancelado — não é possível entrar em modo suporte." });
     }
@@ -104,7 +105,10 @@ export const masterPanelSupportRouter = router({
     }
     const base = restaurant.deploymentUrl.replace(/\/+$/, "");
     // Token no FRAGMENTO (#token=...): o navegador nunca o envia a servidor, proxy, log nem Referer.
-    return { entryUrl: `${base}/suporte/entrar#token=${encodeURIComponent(token)}`, expiresAt, mode: input.mode };
+    // Tecnocel: todas as lojas usam o mesmo endereço, então o número do cliente vai junto para a instância saber com a
+    // chave de qual loja resgatar (T-21 do Tecnocel). Não é segredo: o redeem filtra o token pela loja da chave.
+    const cliente = restaurant.systemKey === "tecnocel" ? `&cliente=${restaurant.id}` : "";
+    return { entryUrl: `${base}/suporte/entrar#token=${encodeURIComponent(token)}${cliente}`, expiresAt, mode: input.mode };
   }),
 
   /**
@@ -117,6 +121,7 @@ export const masterPanelSupportRouter = router({
     .mutation(async ({ input, ctx }) => {
       const session = await getSupportSessionByIdAnyRestaurant(input.supportSessionId);
       if (!session || session.endedAt || Date.now() > session.expiresAt) throw new TRPCError({ code: "NOT_FOUND", message: "Sessão de suporte não está mais ativa." });
+      await assertRestaurantAccess(ctx.platformAdmin, session.restaurantId);
       if (session.mode === input.mode) return { mode: session.mode };
       if (input.mode === "alteracao" && !input.reason) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o motivo para liberar alterações (mínimo 10 caracteres)." });
       await setSupportSessionMode(session.id, input.mode);
@@ -142,11 +147,14 @@ export const masterPanelSupportRouter = router({
     }),
 
   /** Sessões de suporte em andamento (para encerrar uma à força). */
-  listActive: platformAdminProcedureFor("modo_suporte").query(async () => {
+  listActive: platformAdminProcedureFor("modo_suporte").query(async ({ ctx }) => {
     const sessions = await listActiveSupportSessions();
-    return Promise.all(
+    const systems: string[] = allowedSystems(ctx.platformAdmin);
+    const rows = await Promise.all(
       sessions.map(async session => {
         const [restaurant, admin] = await Promise.all([getRestaurantById(session.restaurantId), getPlatformAdminById(session.platformAdminId)]);
+        // Só as sessões de clientes dos sistemas que a conta enxerga.
+        if (!restaurant || !systems.includes(restaurant.systemKey)) return null;
         return {
           id: session.id,
           restaurantId: session.restaurantId,
@@ -159,12 +167,14 @@ export const masterPanelSupportRouter = router({
         };
       }),
     );
+    return rows.filter((row): row is NonNullable<typeof row> => row !== null);
   }),
 
   /** Encerra a sessão agora: o restaurante deixa de aceitá-la em até ~15 s (cache do deployment). */
   end: platformAdminProcedureFor("modo_suporte").input(z.object({ supportSessionId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
     const session = await getSupportSessionByIdAnyRestaurant(input.supportSessionId);
     if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Sessão de suporte não encontrada." });
+    await assertRestaurantAccess(ctx.platformAdmin, session.restaurantId);
     if (!session.endedAt) await markSupportSessionEnded(session.id);
     await recordPlatformAuditLog({
       actorAdminId: ctx.platformAdmin.id,

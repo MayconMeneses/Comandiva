@@ -4,8 +4,20 @@ import { GRANTABLE_MASTER_AREAS, type MasterPermissionArea } from "../../_core/p
 import { createPlatformAdmin, getPlatformAdminById, listPlatformAdmins, setPlatformAdminActive, updatePlatformAdmin } from "../../db/platformAdmins";
 import { recordPlatformAuditLog } from "../../db/auditLog";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
+import { SYSTEM_KEYS, systemsOf, type SystemKey } from "../../../shared/systems";
 
 const permissionsSchema = z.array(z.enum(GRANTABLE_MASTER_AREAS)).optional();
+const systemsSchema = z.array(z.enum(SYSTEM_KEYS)).optional();
+
+/** Mesma regra das áreas: um member só concede sistemas que a própria conta já enxerga. */
+type SystemHolder = { role: "owner" | "member"; systems?: SystemKey[]; systemAccess?: string | null };
+function assertCanGrantSystems(actor: SystemHolder, systems: SystemKey[] | undefined) {
+  if (actor.role === "owner" || !systems?.length) return;
+  const owned = systemsOf(actor);
+  if (systems.some(system => !owned.includes(system))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Você só pode conceder sistemas que a sua própria conta já tem." });
+  }
+}
 // Escalação de privilégio (auditoria 2026-10-10): quem não é "owner" só pode
 // conceder áreas que ELE MESMO tem — senão um "member" com só a área "equipe"
 // dava a si mesmo (ou a um amigo) billing, modo_suporte, restaurantes etc.
@@ -21,9 +33,9 @@ function assertCanGrantAreas(actor: { role: string; permissions: MasterPermissio
 // (senha, nome, permissões, pausar/reativar) em conta cujas permissões sejam
 // um SUBCONJUNTO das suas. Sem isso, um member com a área "equipe" trocava a
 // senha de outro member com mais áreas e assumia o acesso dele. Owner pode tudo.
-function assertCanManageTarget(actor: { role: string; permissions: MasterPermissionArea[] }, target: { permissions: MasterPermissionArea[] }) {
+function assertCanManageTarget(actor: SystemHolder & { permissions: MasterPermissionArea[] }, target: SystemHolder & { permissions: MasterPermissionArea[] }) {
   if (actor.role === "owner") return;
-  if (!target.permissions.every(area => actor.permissions.includes(area))) {
+  if (!target.permissions.every(area => actor.permissions.includes(area)) || !systemsOf(target).every(system => systemsOf(actor).includes(system))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Você só pode alterar contas cujas permissões sejam um subconjunto das suas." });
   }
 }
@@ -44,6 +56,7 @@ export const masterPanelTeamRouter = router({
         password: passwordSchema,
         role: z.enum(["owner", "member"]),
         permissions: permissionsSchema,
+        systems: systemsSchema,
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -54,6 +67,7 @@ export const masterPanelTeamRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "Só uma conta owner pode criar outra conta owner." });
       }
       assertCanGrantAreas(ctx.platformAdmin, input.permissions);
+      assertCanGrantSystems(ctx.platformAdmin, input.systems);
       const result = await createPlatformAdmin(input);
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,
@@ -61,14 +75,14 @@ export const masterPanelTeamRouter = router({
         action: "team.admin_created",
         entityType: "platform_admin",
         entityId: result.id,
-        after: { email: input.email, role: input.role, permissions: input.role === "member" ? input.permissions ?? [] : undefined },
+        after: { email: input.email, role: input.role, permissions: input.role === "member" ? input.permissions ?? [] : undefined, systems: input.role === "member" ? input.systems ?? ["comandiva"] : undefined },
         ip: ctx.req.ip,
       });
       return result;
     }),
 
   update: platformAdminProcedureFor("equipe")
-    .input(z.object({ adminId: z.number().int().positive(), name: z.string().trim().min(2).max(160), password: passwordSchema.optional(), permissions: permissionsSchema }))
+    .input(z.object({ adminId: z.number().int().positive(), name: z.string().trim().min(2).max(160), password: passwordSchema.optional(), permissions: permissionsSchema, systems: systemsSchema }))
     .mutation(async ({ input, ctx }) => {
       const before = await getPlatformAdminById(input.adminId);
       if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Conta não encontrada." });
@@ -80,19 +94,21 @@ export const masterPanelTeamRouter = router({
       }
       assertCanManageTarget(ctx.platformAdmin, before);
       // Um "member" também não edita as PRÓPRIAS permissões (nome/senha continuam livres).
-      if (ctx.platformAdmin.role !== "owner" && input.adminId === ctx.platformAdmin.id && input.permissions !== undefined) {
+      if (ctx.platformAdmin.role !== "owner" && input.adminId === ctx.platformAdmin.id && (input.permissions !== undefined || input.systems !== undefined)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Só uma conta owner pode alterar as próprias permissões." });
       }
       assertCanGrantAreas(ctx.platformAdmin, input.permissions);
-      await updatePlatformAdmin(input.adminId, { name: input.name, password: input.password, permissions: before.role === "member" ? input.permissions : undefined });
+      assertCanGrantSystems(ctx.platformAdmin, input.systems);
+      const isMember = before.role === "member";
+      await updatePlatformAdmin(input.adminId, { name: input.name, password: input.password, permissions: isMember ? input.permissions : undefined, systems: isMember ? input.systems : undefined });
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,
         actorLabel: ctx.platformAdmin.email,
         action: "team.admin_updated",
         entityType: "platform_admin",
         entityId: input.adminId,
-        before: { name: before.name, permissions: before.permissions },
-        after: { name: input.name, permissions: before.role === "member" ? input.permissions ?? [] : undefined },
+        before: { name: before.name, permissions: before.permissions, systems: before.systems },
+        after: { name: input.name, permissions: isMember ? input.permissions ?? [] : undefined, systems: isMember ? input.systems : undefined },
         ip: ctx.req.ip,
       });
       return { success: true };

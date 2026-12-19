@@ -1,6 +1,6 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt, notInArray, sql } from "drizzle-orm";
 import { getDb } from "./client";
-import { platformAuditLog } from "../../drizzle/schema";
+import { platformAuditLog, restaurants } from "../../drizzle/schema";
 
 export async function recordPlatformAuditLog(input: {
   actorAdminId?: number | null;
@@ -27,7 +27,8 @@ export async function recordPlatformAuditLog(input: {
   });
 }
 
-export async function listPlatformAuditLog(filters: { action?: string; entityType?: string; entityId?: number; actorAdminId?: number; limit?: number; beforeId?: number } = {}) {
+/** `systems`: quando informado, esconde os registros de clientes de outros sistemas (conta que não enxerga todos). */
+export async function listPlatformAuditLog(filters: { action?: string; entityType?: string; entityId?: number; actorAdminId?: number; limit?: number; beforeId?: number; systems?: string[] } = {}) {
   const db = await getDb();
   if (!db) return [];
   const conditions = [
@@ -36,6 +37,9 @@ export async function listPlatformAuditLog(filters: { action?: string; entityTyp
     filters.entityId !== undefined ? eq(platformAuditLog.entityId, filters.entityId) : undefined,
     filters.actorAdminId !== undefined ? eq(platformAuditLog.actorAdminId, filters.actorAdminId) : undefined,
     filters.beforeId !== undefined ? lt(platformAuditLog.id, filters.beforeId) : undefined,
+    filters.systems
+      ? sql`NOT (${platformAuditLog.entityType} = 'restaurant' AND ${platformAuditLog.entityId} IN (SELECT ${restaurants.id} FROM ${restaurants} WHERE ${filters.systems.length ? notInArray(restaurants.systemKey, filters.systems) : sql`1 = 1`}))`
+      : undefined,
   ].filter((condition): condition is NonNullable<typeof condition> => Boolean(condition));
   return db
     .select()

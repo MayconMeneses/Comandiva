@@ -1,5 +1,6 @@
-import { bigint, boolean, int, mysqlEnum, mysqlTable, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import { bigint, boolean, int, mysqlTable, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
+/** Chaves dos planos do Comandiva. Outros sistemas têm chaves próprias, validadas pelo banco (plano ativo do sistema). */
 export const planKeyValues = ["essencial", "profissional", "premium"] as const;
 export type PlanKey = (typeof planKeyValues)[number];
 
@@ -7,7 +8,9 @@ export const plans = mysqlTable(
   "plans",
   {
     id: int("id").autoincrement().primaryKey(),
-    key: mysqlEnum("key", planKeyValues).notNull(),
+    // Era enum fixo; virou texto para cada sistema ter as suas chaves (únicas no Master inteiro).
+    key: varchar("key", { length: 40 }).notNull(),
+    systemKey: varchar("systemKey", { length: 32 }).notNull().default("comandiva"),
     name: varchar("name", { length: 80 }).notNull(),
     priceCents: int("priceCents").notNull(),
     currency: varchar("currency", { length: 3 }).notNull().default("BRL"),
@@ -34,6 +37,8 @@ export const plans = mysqlTable(
  */
 export const features = mysqlTable("features", {
   featureId: varchar("featureId", { length: 60 }).primaryKey(),
+  // Recursos de outro sistema usam prefixo próprio no featureId (ex.: "tecnocel.os").
+  systemKey: varchar("systemKey", { length: 32 }).notNull().default("comandiva"),
   name: varchar("name", { length: 120 }).notNull(),
   description: varchar("description", { length: 500 }),
   category: varchar("category", { length: 60 }),

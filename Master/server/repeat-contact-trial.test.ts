@@ -15,7 +15,7 @@ vi.mock("./_core/apiKey", () => ({ generateApiKey: () => ({ apiKey: "rk_live_tes
 import { plans, restaurants, subscriptionEvents, subscriptions } from "../drizzle/schema";
 import { createRestaurantWithSubscription, hasRestaurantForContact } from "./db/restaurants";
 
-const PLAN_ESSENCIAL = { id: 1, key: "essencial", name: "Essencial", priceCents: 9999, position: 1 };
+const PLAN_ESSENCIAL = { id: 1, key: "essencial", name: "Essencial", priceCents: 9999, position: 1, systemKey: "comandiva" };
 
 function makeChain(rows: unknown[]) {
   const chain = {

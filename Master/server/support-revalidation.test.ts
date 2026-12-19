@@ -119,7 +119,7 @@ describe("support.redeem — janela curta e admin ativo", () => {
 
 describe("Painel Master — emitir, listar e encerrar sessões de suporte", () => {
   it("start entrega o token no FRAGMENTO da URL e registra quem emitiu o link", async () => {
-    mocks.getRestaurantById.mockResolvedValue({ id: 3, name: "Pizzaria do Zé", status: "active", deploymentUrl: "https://cliente.exemplo.com/" });
+    mocks.getRestaurantById.mockResolvedValue({ id: 3, systemKey: "comandiva", name: "Pizzaria do Zé", status: "active", deploymentUrl: "https://cliente.exemplo.com/" });
     mocks.createSupportSession.mockResolvedValue({ token: RAW_TOKEN, expiresAt: now() + 900_000 });
     const result = await masterPanelSupportRouter.createCaller(masterContext()).start({ restaurantId: 3, reason: "Cliente pediu ajuda com o cardápio" });
     expect(result.entryUrl).toBe(`https://cliente.exemplo.com/suporte/entrar#token=${RAW_TOKEN}`);
@@ -128,7 +128,7 @@ describe("Painel Master — emitir, listar e encerrar sessões de suporte", () =
   });
 
   it("start avisa no Telegram quem abriu o Modo Suporte, onde e de que IP — sem o token no aviso", async () => {
-    mocks.getRestaurantById.mockResolvedValue({ id: 3, name: "Pizzaria do Zé", status: "active", deploymentUrl: "https://cliente.exemplo.com" });
+    mocks.getRestaurantById.mockResolvedValue({ id: 3, systemKey: "comandiva", name: "Pizzaria do Zé", status: "active", deploymentUrl: "https://cliente.exemplo.com" });
     mocks.createSupportSession.mockResolvedValue({ token: RAW_TOKEN, expiresAt: now() + 900_000 });
     await masterPanelSupportRouter.createCaller(masterContext()).start({ restaurantId: 3, reason: "Cliente pediu ajuda com o cardápio" });
     expect(mocks.sendTelegramMessageAsync).toHaveBeenCalledOnce();
@@ -155,7 +155,7 @@ describe("Painel Master — emitir, listar e encerrar sessões de suporte", () =
 
   it("listActive devolve restaurante e admin legíveis", async () => {
     mocks.listActiveSupportSessions.mockResolvedValue([{ id: 9, restaurantId: 3, platformAdminId: 1, usedAt: 1, expiresAt: 2 }]);
-    mocks.getRestaurantById.mockResolvedValue({ id: 3, name: "Pizzaria do Zé" });
+    mocks.getRestaurantById.mockResolvedValue({ id: 3, systemKey: "comandiva", name: "Pizzaria do Zé" });
     const list = await masterPanelSupportRouter.createCaller(masterContext()).listActive();
     expect(list).toEqual([{ id: 9, restaurantId: 3, restaurantName: "Pizzaria do Zé", adminEmail: "dono@plataforma.com", usedAt: 1, expiresAt: 2 }]);
   });

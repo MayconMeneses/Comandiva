@@ -13,6 +13,8 @@ export const restaurants = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     name: varchar("name", { length: 160 }).notNull(),
+    // Sistema a que o cliente pertence (shared/systems.ts). Os existentes nasceram no Comandiva.
+    systemKey: varchar("systemKey", { length: 32 }).notNull().default("comandiva"),
     contactName: varchar("contactName", { length: 160 }),
     contactEmail: varchar("contactEmail", { length: 320 }),
     contactPhone: varchar("contactPhone", { length: 24 }),
@@ -36,6 +38,9 @@ export const restaurants = mysqlTable(
     // 2 primeiros meses de mensalidade) — ver server/db/restaurants.ts::LAUNCH_PROMO_ACTIVE
     // e server/db/subscriptions.ts::startOrChangePlan.
     promoEligible: boolean("promoEligible").notNull().default(false),
+    // Mensalidade própria deste cliente, em centavos (D-84 do Tecnocel): quando preenchida, substitui o preço do
+    // plano em toda cobrança (checkout, troca de plano, fim da promoção). Nula = vale o preço do plano.
+    monthlyPriceCents: int("monthlyPriceCents"),
     notes: text("notes"),
     // Quando o status virou "cancelled" pela última vez — null se nunca foi
     // cancelado, ou se foi reativado depois (ver server/db/restaurants.ts::
@@ -50,6 +55,7 @@ export const restaurants = mysqlTable(
   table => [
     uniqueIndex("restaurants_api_key_hash_unique").on(table.apiKeyHash),
     index("restaurants_status_idx").on(table.status),
+    index("restaurants_system_key_idx").on(table.systemKey),
   ],
 );
 

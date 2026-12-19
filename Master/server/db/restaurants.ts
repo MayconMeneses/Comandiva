@@ -1,7 +1,7 @@
 import { and, count, desc, eq, or, sql } from "drizzle-orm";
 import { generateApiKey, hashApiKey } from "../_core/apiKey";
 import { getDb } from "./client";
-import { plans, restaurants, subscriptionEvents, subscriptions, type PlanKey, type RestaurantStatus } from "../../drizzle/schema";
+import { plans, restaurants, subscriptionEvents, subscriptions, type RestaurantStatus } from "../../drizzle/schema";
 import { getPlanByKey } from "./plans";
 import { getSubscriptionForRestaurant, listBillingPaymentsForSubscription } from "./subscriptions";
 import { listPlatformAuditLog } from "./auditLog";
@@ -9,6 +9,7 @@ import { sendEmailAsync } from "../_core/emailService";
 import { buildRestaurantDeliveredMessage, sendTelegramMessageAsync } from "../_core/telegramService";
 import { commercialHomeUrl } from "../_core/env";
 import { applyGatewayPreapprovalAction } from "./preapprovalGateway";
+import { DEFAULT_SYSTEM, type SystemKey } from "../../shared/systems";
 
 // O teste grátis só começa a contar quando a equipe marca o restaurante como
 // entregue (menu/config organizados) — nunca no momento do cadastro. Ver
@@ -50,6 +51,12 @@ export type CreateRestaurantInput = {
   // true preserva o comportamento pra criação manual (Painel Master/CLI),
   // onde um operador humano já está decidindo conscientemente.
   grantTrial?: boolean;
+  // Sistema do cliente (padrão Comandiva). O plano precisa ser do mesmo sistema.
+  systemKey?: SystemKey;
+  // true = o teste grátis de 7 dias começa já no cadastro (loja do Tecnocel, D-86). Padrão: só na entrega.
+  trialStartsNow?: boolean;
+  // Endereço da instância: no Tecnocel é a instância única (TECNOCEL_URL), gravado já no cadastro.
+  deploymentUrl?: string | null;
 };
 
 /**
@@ -87,6 +94,8 @@ export async function createRestaurantWithSubscription(input: CreateRestaurantIn
 
   const plan = await getPlanByKey(input.planKey);
   if (!plan) throw new Error(`Plano "${input.planKey}" não encontrado.`);
+  const systemKey = input.systemKey ?? DEFAULT_SYSTEM;
+  if (plan.systemKey !== systemKey) throw new Error(`Plano "${input.planKey}" não é do sistema ${systemKey}.`);
 
   const { apiKey, apiKeyHash, apiKeyPrefix } = generateApiKey();
   const now = Date.now();
@@ -101,17 +110,20 @@ export async function createRestaurantWithSubscription(input: CreateRestaurantIn
     contactPhone: input.contactPhone,
     apiKeyHash,
     apiKeyPrefix,
+    systemKey,
+    deploymentUrl: input.deploymentUrl ?? null,
     status: "active",
     deliveryDueAt,
     deliveredAt: null,
-    promoEligible: LAUNCH_PROMO_ACTIVE,
+    // A promoção de lançamento é do Comandiva; a loja do Tecnocel paga o valor cheio (D-86).
+    promoEligible: LAUNCH_PROMO_ACTIVE && systemKey === DEFAULT_SYSTEM,
     createdAt: now,
     updatedAt: now,
   });
   const restaurantId = Number(restaurantResult[0].insertId);
 
-  // Período "zerado" de propósito (start = end = agora): o teste grátis de
-  // verdade só passa a contar em markRestaurantDelivered, quando a
+  // Período "zerado" de propósito (start = end = agora), menos com trialStartsNow
+  // (Tecnocel: 7 dias desde já): o teste grátis de verdade só passa a contar em markRestaurantDelivered, quando a
   // configuração estiver pronta — nunca no cadastro em si. Sem trial
   // concedido (contato repetido), nasce direto em "ended": markRestaurantDelivered
   // não mexe em status != "trial", então o bloqueio (ver computeSnapshotForRestaurant)
@@ -123,7 +135,7 @@ export async function createRestaurantWithSubscription(input: CreateRestaurantIn
     status: initialStatus,
     startedAt: now,
     currentPeriodStart: now,
-    currentPeriodEnd: now,
+    currentPeriodEnd: grantTrial && input.trialStartsNow ? now + TRIAL_DAYS * DAY_MS : now,
     gateway: "MANUAL",
     createdAt: now,
     updatedAt: now,
@@ -235,6 +247,13 @@ export async function rotateApiKey(restaurantId: number) {
   return { apiKey };
 }
 
+/** Grava uma chave já gerada (reenvio do Tecnocel: a chave nova só vale aqui depois que a instância aceitou). */
+export async function setRestaurantApiKey(restaurantId: number, apiKey: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  await db.update(restaurants).set({ apiKeyHash: hashApiKey(apiKey), apiKeyPrefix: apiKey.slice(0, 12), updatedAt: Date.now() }).where(eq(restaurants.id, restaurantId));
+}
+
 export async function setRestaurantStatus(restaurantId: number, status: RestaurantStatus) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
@@ -315,7 +334,7 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 1000;
 
 export async function listRestaurantsForPanel(
-  filters: { status?: RestaurantStatus; planKey?: PlanKey; includeHidden?: boolean; page?: number; pageSize?: number } = {},
+  filters: { systemKey?: string; status?: RestaurantStatus; planKey?: string; includeHidden?: boolean; page?: number; pageSize?: number } = {},
 ) {
   const db = await getDb();
   if (!db) return { restaurants: [], total: 0 };
@@ -324,6 +343,7 @@ export async function listRestaurantsForPanel(
   const hiddenCutoff = now - HIDE_CANCELLED_AFTER_DAYS * DAY_MS;
 
   const conditions = [
+    eq(restaurants.systemKey, filters.systemKey ?? "comandiva"),
     filters.status ? eq(restaurants.status, filters.status) : undefined,
     filters.planKey ? eq(plans.key, filters.planKey) : undefined,
     // Cancelados somem da lista sozinhos N dias depois — replica em SQL a

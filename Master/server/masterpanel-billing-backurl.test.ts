@@ -28,7 +28,7 @@ const subscription = (over: Record<string, unknown> = {}) => ({ subscription: { 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getRestaurantById.mockResolvedValue({ id: 7, contactEmail: "dono@teste.com", deploymentUrl: "https://pizzaria.exemplo.com/" });
+  mocks.getRestaurantById.mockResolvedValue({ id: 7, systemKey: "comandiva", contactEmail: "dono@teste.com", deploymentUrl: "https://pizzaria.exemplo.com/" });
   mocks.getSubscriptionForRestaurant.mockResolvedValue(subscription());
   mocks.createSubscriptionPreapproval.mockResolvedValue({ id: "pre-9", initPoint: "https://mp.exemplo/auth" });
 });
@@ -46,7 +46,7 @@ describe("startMercadoPagoSubscription", () => {
   });
 
   it("sem endereço público do restaurante: erro claro e nada é criado no Mercado Pago", async () => {
-    mocks.getRestaurantById.mockResolvedValue({ id: 7, contactEmail: "dono@teste.com", deploymentUrl: null });
+    mocks.getRestaurantById.mockResolvedValue({ id: 7, systemKey: "comandiva", contactEmail: "dono@teste.com", deploymentUrl: null });
     await expect(caller().startMercadoPagoSubscription({ restaurantId: 7 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(mocks.createSubscriptionPreapproval).not.toHaveBeenCalled();
   });

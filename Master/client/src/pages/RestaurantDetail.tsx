@@ -1,11 +1,14 @@
 import { ActiveSupportSessions } from "@/components/ActiveSupportSessions";
 import { PanelLayout } from "@/components/PanelLayout";
+import { MonthlyPriceForm } from "@/components/MonthlyPriceForm";
+import { TecnocelResend } from "@/components/TecnocelResend";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { copyToClipboard } from "@/lib/clipboard";
 import { trpc } from "@/lib/trpc";
+import { SYSTEM_INFO, isSystemKey } from "@shared/systems";
 import { useState } from "react";
 import { useParams } from "wouter";
 
@@ -79,6 +82,7 @@ export default function RestaurantDetail() {
   if (detail.error || !detail.data) return <PanelLayout><p className="text-sm text-red-700">Restaurante não encontrado.</p></PanelLayout>;
 
   const { restaurant, subscription, payments, auditEntries } = detail.data;
+  const info = SYSTEM_INFO[isSystemKey(restaurant.systemKey) ? restaurant.systemKey : "comandiva"];
 
   return (
     <PanelLayout>
@@ -163,7 +167,7 @@ export default function RestaurantDetail() {
           <p><span className="text-ink-soft">Cadastrado em:</span> {new Date(restaurant.createdAt).toLocaleString("pt-BR")}</p>
 
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Status do restaurante (conta)</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Status {info.clientLabel === "Loja" ? "da loja" : "do restaurante"} (conta)</p>
             <p className="mt-1 text-xs text-ink-soft">
               Isto é diferente do status da assinatura/cobrança (aba "plano") — aqui é a conta em si: ativa, suspensa (bloqueia acesso)
               ou cancelada.
@@ -186,6 +190,7 @@ export default function RestaurantDetail() {
             {setRestaurantStatus.error ? <p className="mt-2 text-xs text-red-700">{setRestaurantStatus.error.message}</p> : null}
           </div>
 
+          {info.actions.delivery ? (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Entrega / teste grátis</p>
             <p className="mt-1 text-xs text-ink-soft">
@@ -204,7 +209,9 @@ export default function RestaurantDetail() {
               </>
             )}
           </div>
+          ) : <SystemPendingNote className="mt-3" system={info.name} />}
 
+          {restaurant.systemKey === "tecnocel" ? <TecnocelResend restaurantId={restaurantId} onDone={() => void detail.refetch()} /> : (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">API key</p>
             <p className="mt-1 text-xs text-ink-soft">Prefixo atual: <span className="font-mono">{restaurant.apiKeyPrefix}</span>. Rotacionar gera uma chave nova e invalida a antiga imediatamente.</p>
@@ -234,7 +241,9 @@ export default function RestaurantDetail() {
             )}
             {rotateApiKey.error ? <p className="mt-2 text-xs text-red-700">{rotateApiKey.error.message}</p> : null}
           </div>
+          )}
 
+          {info.actions.supportMode ? (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Modo suporte</p>
             <p className="mt-1 text-xs text-ink-soft">
@@ -265,6 +274,7 @@ export default function RestaurantDetail() {
             {startSupport.error ? <p className="mt-2 text-xs text-red-700">{startSupport.error.message}</p> : null}
             <ActiveSupportSessions restaurantId={restaurantId} />
           </div>
+          ) : <SystemPendingNote className="mt-3" system={info.name} />}
           {auditEntries.length ? (
             <div className="mt-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Últimas ações</p>
@@ -283,11 +293,13 @@ export default function RestaurantDetail() {
           <p><span className="text-ink-soft">Plano atual:</span> <strong>{subscription.plan.name}</strong> ({money(subscription.plan.priceCents)}/mês)</p>
           <p><span className="text-ink-soft">Status da assinatura:</span> <Badge status={subscription.subscription.status}>{subscription.subscription.status}</Badge></p>
           <p><span className="text-ink-soft">Período atual até:</span> {new Date(subscription.subscription.currentPeriodEnd).toLocaleDateString("pt-BR")}</p>
+          {restaurant.systemKey === "tecnocel" ? <MonthlyPriceForm key={restaurant.monthlyPriceCents ?? "plano"} restaurantId={restaurantId} currentCents={restaurant.monthlyPriceCents ?? null} planCents={subscription.plan.priceCents} onDone={() => void detail.refetch()} /> : null}
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Trocar plano</p>
+            {restaurant.systemKey !== "comandiva" ? <p className="mt-1 text-xs text-ink-soft">O {info.name} tem um plano só; o valor de cada loja fica em "Mensalidade desta loja".</p> : null}
             <div className="mt-2 flex flex-wrap gap-2">
-              {PLAN_KEYS.map(key => (
+              {restaurant.systemKey !== "comandiva" ? null : PLAN_KEYS.map(key => (
                 <Button key={key} variant={subscription.plan.key === key ? "primary" : "outline"} disabled={subscription.plan.key === key} onClick={() => setPendingPlan(key)}>
                   {key}
                 </Button>
@@ -306,6 +318,7 @@ export default function RestaurantDetail() {
             </div>
           </div>
 
+          {info.actions.remoteSync ? (
           <div className="rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Sincronização com o deployment</p>
             <p className="mt-1 text-xs text-ink-soft">
@@ -329,7 +342,9 @@ export default function RestaurantDetail() {
             ) : null}
             {forceSyncRemote.error ? <p className="mt-2 text-xs text-red-700">{forceSyncRemote.error.message}</p> : null}
           </div>
+          ) : <SystemPendingNote className="" system={info.name} />}
 
+          {info.actions.billing ? (
           <div className="rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Cobrança automática</p>
             {subscription.subscription.gateway === "MERCADO_PAGO" && subscription.subscription.gatewaySubscriptionId ? (
@@ -349,6 +364,7 @@ export default function RestaurantDetail() {
               </p>
             ) : null}
           </div>
+          ) : <SystemPendingNote className="" system={info.name} />}
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Histórico de mudanças</p>
@@ -470,4 +486,9 @@ export default function RestaurantDetail() {
       </ConfirmDialog>
     </PanelLayout>
   );
+}
+
+/** Bloco de uma ação que o sistema ainda não tem (SYSTEM_INFO.actions); o servidor também recusa. */
+function SystemPendingNote({ system, className }: { system: string; className: string }) {
+  return <p className={`${className} rounded-lg border border-dashed border-border p-3 text-xs text-ink-soft`}>Esta parte ainda não está disponível para o {system}; entra numa próxima etapa.</p>;
 }
