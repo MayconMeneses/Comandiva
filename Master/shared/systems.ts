@@ -22,7 +22,7 @@ export type SystemInfo = {
   newClientLabel: string;
   /** D-83: o segundo passo (pergunta + código) é obrigatório para abrir este sistema, mesmo sem PLATFORM_REQUIRE_2FA. */
   requiresSecondStep: boolean;
-  /** O cadastro do Tecnocel chama a instância (fase 3); até lá, criar cliente fica desligado. */
+  /** Criar cliente pelo painel. No Tecnocel (desde a fase 3) o cadastro chama a instância (masterPanel/tecnocelStores). */
   canCreateClients: boolean;
   actions: Record<SystemAction, boolean>;
 };
@@ -45,8 +45,8 @@ export const SYSTEM_INFO: Record<SystemKey, SystemInfo> = {
     clientsLabel: "Lojas",
     newClientLabel: "Nova loja",
     requiresSecondStep: true,
-    canCreateClients: false,
-    actions: { supportMode: false, delivery: false, billing: false, remoteSync: false },
+    canCreateClients: true,
+    actions: { supportMode: false, delivery: false, billing: false, remoteSync: true },
   },
 };
 

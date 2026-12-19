@@ -221,19 +221,27 @@ describe("instância: só os planos do próprio sistema", () => {
 });
 
 describe("Tecnocel: ações que chegam nas próximas fases ficam recusadas no servidor", () => {
-  it("modo suporte, cobrança, entrega e sincronização recusam a loja, mesmo para o owner com o segundo passo", async () => {
+  it("modo suporte, cobrança e entrega recusam a loja, mesmo para o owner com o segundo passo", async () => {
     const restaurantsCaller = masterPanelRestaurantsRouter.createCaller(OWNER_COM_SEGUNDO_PASSO);
     await expect(
       masterPanelSupportRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).start({ restaurantId: LOJA.id, reason: "Ajuda com a configuração da loja", mode: "leitura" }),
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     await expect(masterPanelBillingRouter.createCaller(OWNER_COM_SEGUNDO_PASSO).startMercadoPagoSubscription({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     await expect(restaurantsCaller.markDelivered({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-    await expect(restaurantsCaller.forceSyncRemote({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-    await expect(restaurantsCaller.updateDeploymentUrl({ restaurantId: LOJA.id, deploymentUrl: "https://outra.exemplo.test" })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(mocks.createSupportSession).not.toHaveBeenCalled();
     expect(mocks.createSubscriptionPreapproval).not.toHaveBeenCalled();
     expect(mocks.markRestaurantDelivered).not.toHaveBeenCalled();
-    expect(mocks.triggerRemoteLicenseSync).not.toHaveBeenCalled();
+  });
+
+  it("fase 3: a sincronização com a instância vale para a loja, e trocar só a chave aqui é recusado", async () => {
+    mocks.triggerRemoteLicenseSync.mockResolvedValue({ triggered: true });
+    const restaurantsCaller = masterPanelRestaurantsRouter.createCaller(OWNER_COM_SEGUNDO_PASSO);
+    await expect(restaurantsCaller.forceSyncRemote({ restaurantId: LOJA.id })).resolves.toEqual({ triggered: true });
+    expect(mocks.triggerRemoteLicenseSync).toHaveBeenCalledWith(LOJA.deploymentUrl);
+    await expect(restaurantsCaller.rotateApiKey({ restaurantId: LOJA.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    // A URL da loja vem de TECNOCEL_URL: nem o owner com o segundo passo aponta a loja para outro endereço.
+    await expect(restaurantsCaller.updateDeploymentUrl({ restaurantId: LOJA.id, deploymentUrl: "https://outra.exemplo.test" })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    await expect(restaurantsCaller.updateDeploymentUrl({ restaurantId: LOJA.id, deploymentUrl: null })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(mocks.setRestaurantDeploymentUrl).not.toHaveBeenCalled();
   });
 

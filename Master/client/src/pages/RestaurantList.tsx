@@ -1,3 +1,4 @@
+import { NewTecnocelStoreForm } from "@/components/NewTecnocelStoreForm";
 import { PanelLayout } from "@/components/PanelLayout";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -95,7 +96,7 @@ export default function RestaurantList() {
 
       {isCreating ? (
         <div className="mt-4 rounded-xl border border-border bg-paper-raised p-4">
-          {create.data ? (
+          {systemKey === "tecnocel" ? <NewTecnocelStoreForm onClose={closeForm} /> : create.data ? (
             <div>
               <h2 className="text-base font-semibold text-ink">Restaurante criado</h2>
               <p className="mt-1 text-sm text-ink-soft">
@@ -220,7 +221,7 @@ export default function RestaurantList() {
           </tbody>
         </table>
         {list.isLoading ? <p className="p-4 text-sm text-ink-soft">Carregando…</p> : null}
-        {list.data && !list.data.restaurants.length ? <p className="p-4 text-sm text-ink-soft">{systemKey === "comandiva" ? "Nenhum restaurante encontrado com esse filtro." : `Nenhuma ${info.clientLabel.toLowerCase()} encontrada. O cadastro pelo Master entra na próxima etapa; até lá, as lojas são criadas no próprio ${info.name}.`}</p> : null}
+        {list.data && !list.data.restaurants.length ? <p className="p-4 text-sm text-ink-soft">{systemKey === "comandiva" ? "Nenhum restaurante encontrado com esse filtro." : `Nenhuma ${info.clientLabel.toLowerCase()} encontrada com esse filtro. Use "${info.newClientLabel}" para cadastrar.`}</p> : null}
         {list.data && list.data.restaurants.length ? (
           <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3 text-sm text-ink-soft">
             <span>

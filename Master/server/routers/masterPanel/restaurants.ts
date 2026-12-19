@@ -46,8 +46,7 @@ export const masterPanelRestaurantsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // Por enquanto só o Comandiva cadastra cliente pelo Master; o cadastro de loja do Tecnocel chama a
-      // instância e entra na fase 3 do plano MASTER_LOJAS.
+      // Cadastro do Comandiva. A loja do Tecnocel tem cadastro próprio, que chama a instância (tecnocelStores.create).
       assertSystemAccess(ctx.platformAdmin, "comandiva");
       const actor = `platform_admin:${ctx.platformAdmin.email}`;
       const result = await createRestaurantWithSubscription({ ...input, actor });
@@ -142,6 +141,8 @@ export const masterPanelRestaurantsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const before = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
       assertSystemAction(before.systemKey, "remoteSync");
+      // Toda loja do Tecnocel fica na mesma instância: a URL vem de TECNOCEL_URL no cadastro, nunca digitada aqui.
+      if (before.systemKey === "tecnocel") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A URL da loja do Tecnocel vem da configuração do servidor (TECNOCEL_URL) e não muda por aqui." });
       if (input.deploymentUrl) {
         try {
           assertSafeDeploymentUrl(input.deploymentUrl);
@@ -230,7 +231,9 @@ export const masterPanelRestaurantsRouter = router({
   rotateApiKey: ownerRestaurantsProcedure
     .input(z.object({ restaurantId: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
-      await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      // Loja do Tecnocel: a chave nova precisa chegar na instância junto (tecnocelStores.resend), senão a licença quebra.
+      if (restaurant.systemKey === "tecnocel") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Na loja do Tecnocel use \"Reenviar cadastro\": ele troca a chave nos dois lados." });
       const result = await rotateApiKeyDb(input.restaurantId);
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,

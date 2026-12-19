@@ -1,5 +1,6 @@
 import { ActiveSupportSessions } from "@/components/ActiveSupportSessions";
 import { PanelLayout } from "@/components/PanelLayout";
+import { TecnocelResend } from "@/components/TecnocelResend";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -209,6 +210,7 @@ export default function RestaurantDetail() {
           </div>
           ) : <SystemPendingNote className="mt-3" system={info.name} />}
 
+          {restaurant.systemKey === "tecnocel" ? <TecnocelResend restaurantId={restaurantId} onDone={() => void detail.refetch()} /> : (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">API key</p>
             <p className="mt-1 text-xs text-ink-soft">Prefixo atual: <span className="font-mono">{restaurant.apiKeyPrefix}</span>. Rotacionar gera uma chave nova e invalida a antiga imediatamente.</p>
@@ -238,6 +240,7 @@ export default function RestaurantDetail() {
             )}
             {rotateApiKey.error ? <p className="mt-2 text-xs text-red-700">{rotateApiKey.error.message}</p> : null}
           </div>
+          )}
 
           {info.actions.supportMode ? (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
