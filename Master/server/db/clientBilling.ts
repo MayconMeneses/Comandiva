@@ -21,7 +21,9 @@ export async function chargedPriceCents(restaurantId: number, planPriceCents: nu
  * ainda não confirmado ("payment_pending") ou atraso além do prazo (pastDueBlocked). A mesma regra vale para o
  * snapshot de todos os sistemas e para o resumo da mensalidade do Tecnocel.
  */
-export function isAccessBlocked(input: { status: SubscriptionStatus; pastDueBlocked: boolean }): boolean {
+export function isAccessBlocked(input: { status: SubscriptionStatus; pastDueBlocked: boolean; freeOfCharge?: boolean }): boolean {
+  // Loja do Tecnocel com mensalidade zero (D-88): não há cobrança, então nunca há bloqueio por pagamento.
+  if (input.freeOfCharge) return false;
   if (input.pastDueBlocked) return true;
   return input.status === "ended" || input.status === "canceled" || input.status === "suspended" || input.status === "payment_pending";
 }

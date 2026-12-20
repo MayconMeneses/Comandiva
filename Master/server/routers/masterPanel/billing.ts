@@ -47,6 +47,9 @@ export const masterPanelBillingRouter = router({
     if (current.subscription.status === "active" && current.subscription.gatewaySubscriptionId) {
       throw new TRPCError({ code: "CONFLICT", message: "Este restaurante já tem cobrança automática ativa no Mercado Pago. Para trocar de plano, use a troca de plano em vez de criar nova autorização." });
     }
+    const amountCents = await chargedPriceCents(restaurant.id, current.plan.priceCents);
+    // Mensalidade zero (loja do Tecnocel sem cobrança, D-88): o Mercado Pago não aceita autorização de R$ 0.
+    if (amountCents === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Esta loja está sem cobrança (mensalidade R$ 0,00): não há o que autorizar no Mercado Pago." });
     const backUrl = buildAuthorizationBackUrl(restaurant.deploymentUrl, restaurant.systemKey);
     if (!backUrl) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Cadastre o endereço (https://) do restaurante antes de gerar o link de cobrança: é para lá que o cliente volta depois de autorizar." });
@@ -58,7 +61,7 @@ export const masterPanelBillingRouter = router({
       externalReference: `restaurant:${restaurant.id}`,
       payerEmail: restaurant.contactEmail,
       backUrl,
-      amountCents: await chargedPriceCents(restaurant.id, current.plan.priceCents),
+      amountCents,
     });
     const actor = `platform_admin:${ctx.platformAdmin.email}`;
     await attachMercadoPagoPreapproval({ restaurantId: restaurant.id, preapprovalId: preapproval.id, actor });
@@ -79,7 +82,7 @@ export const masterPanelBillingRouter = router({
    * automática ativa, o valor da próxima cobrança no Mercado Pago é trocado antes; se isso falhar, nada muda aqui.
    */
   setMonthlyPrice: platformAdminProcedureFor("billing")
-    .input(z.object({ restaurantId: z.number().int().positive(), monthlyPriceCents: z.number().int().min(100).max(10_000_000).nullable() }))
+    .input(z.object({ restaurantId: z.number().int().positive(), monthlyPriceCents: z.number().int().min(0).max(10_000_000).nullable() }))
     .mutation(async ({ input, ctx }) => {
       const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
       assertSystemAction(restaurant.systemKey, "billing");
@@ -97,9 +100,9 @@ export const masterPanelBillingRouter = router({
         entityType: "restaurant",
         entityId: input.restaurantId,
         before: { monthlyPriceCents: result.before },
-        after: { monthlyPriceCents: input.monthlyPriceCents, gatewayUpdated: result.gatewayUpdated },
+        after: { monthlyPriceCents: input.monthlyPriceCents, gatewayUpdated: result.gatewayUpdated, gatewayCancelled: result.gatewayCancelled, graceEndsAt: result.graceEndsAt },
         ip: ctx.req.ip,
       });
-      return { monthlyPriceCents: input.monthlyPriceCents, gatewayUpdated: result.gatewayUpdated };
+      return { monthlyPriceCents: input.monthlyPriceCents, gatewayUpdated: result.gatewayUpdated, gatewayCancelled: result.gatewayCancelled, graceEndsAt: result.graceEndsAt };
     }),
 });

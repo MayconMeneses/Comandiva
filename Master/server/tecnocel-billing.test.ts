@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
   createSubscriptionPreapproval: vi.fn(),
   updateSubscriptionPreapproval: vi.fn(),
+  applyGatewayPreapprovalAction: vi.fn(),
   getPlanByKey: vi.fn(),
   token: "TEST-token",
 }));
@@ -21,6 +22,7 @@ vi.mock("./_core/mercadoPagoBilling", async importOriginal => ({
   createSubscriptionPreapproval: mocks.createSubscriptionPreapproval,
   updateSubscriptionPreapproval: mocks.updateSubscriptionPreapproval,
 }));
+vi.mock("./db/preapprovalGateway", () => ({ applyGatewayPreapprovalAction: mocks.applyGatewayPreapprovalAction }));
 vi.mock("./_core/env", () => ({ ENV: { get mercadoPagoAccessToken() { return mocks.token; }, internalDemoRestaurantIds: [] }, commercialHomeUrl: "https://exemplo.test" }));
 
 import { features, planFeatures, planLimits, plans, restaurants, subscriptionEvents, subscriptions } from "../drizzle/schema";
@@ -111,6 +113,10 @@ describe("isAccessBlocked", () => {
   ] as const)("%s (atraso vencido: %s) -> bloqueada %s", (status, pastDueBlocked, esperado) => {
     expect(isAccessBlocked({ status, pastDueBlocked })).toBe(esperado);
   });
+
+  it.each(["ended", "canceled", "suspended", "payment_pending", "past_due"] as const)("sem cobrança (valor zero): %s não bloqueia", status => {
+    expect(isAccessBlocked({ status, pastDueBlocked: true, freeOfCharge: true })).toBe(false);
+  });
 });
 
 describe("cadastro: teste de 7 dias e promoção", () => {
@@ -173,7 +179,7 @@ describe("valor por loja", () => {
 
   it("mudar o valor com cobrança ativa troca antes no Mercado Pago; sem Mercado Pago configurado, nada muda", async () => {
     const { updates } = stub({ subscription: subscription({ status: "active", gatewaySubscriptionId: "pre_1" }), plan: PLAN_TECNOCEL, restaurant: { monthlyPriceCents: null } });
-    await expect(setMonthlyPrice(7, 17900)).resolves.toEqual({ before: null, gatewayUpdated: true });
+    await expect(setMonthlyPrice(7, 17900)).resolves.toEqual({ before: null, gatewayUpdated: true, gatewayCancelled: false, graceEndsAt: null });
     expect(mocks.updateSubscriptionPreapproval).toHaveBeenCalledWith(expect.objectContaining({ preapprovalId: "pre_1", amountCents: 17900 }));
     expect(updates.find(u => u.table === restaurants)?.values.monthlyPriceCents).toBe(17900);
 
@@ -185,7 +191,7 @@ describe("valor por loja", () => {
 
   it("sem cobrança ativa o valor só é gravado (vale no próximo checkout)", async () => {
     const { updates } = stub({ subscription: subscription(), plan: PLAN_TECNOCEL, restaurant: { monthlyPriceCents: 15900 } });
-    await expect(setMonthlyPrice(7, null)).resolves.toEqual({ before: 15900, gatewayUpdated: false });
+    await expect(setMonthlyPrice(7, null)).resolves.toEqual({ before: 15900, gatewayUpdated: false, gatewayCancelled: false, graceEndsAt: null });
     expect(mocks.updateSubscriptionPreapproval).not.toHaveBeenCalled();
     expect(updates.find(u => u.table === restaurants)?.values.monthlyPriceCents).toBeNull();
   });
@@ -250,4 +256,60 @@ describe("retorno e valor digitado", () => {
     "%s -> %s centavos",
     (texto, esperado) => expect(parseReais(texto)).toBe(esperado),
   );
+});
+
+describe("mensalidade zero (D-88)", () => {
+  const PLAN_LOJA = { ...PLAN_TECNOCEL, key: "tecnocel", priceCents: 0 };
+
+  it("pôr zero com cobrança ativa cancela no Mercado Pago, sem mandar valor zero, e solta a autorização", async () => {
+    const { updates, current } = stub({ subscription: subscription({ status: "active", gatewaySubscriptionId: "pre_1" }), plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 12990 } });
+    await expect(setMonthlyPrice(7, 0)).resolves.toEqual({ before: 12990, gatewayUpdated: false, gatewayCancelled: true, graceEndsAt: null });
+    expect(mocks.applyGatewayPreapprovalAction).toHaveBeenCalledWith(expect.objectContaining({ preapprovalId: "pre_1", action: "cancel" }));
+    expect(mocks.updateSubscriptionPreapproval).not.toHaveBeenCalled();
+    expect(updates.find(u => u.table === restaurants)?.values.monthlyPriceCents).toBe(0);
+    expect(current()?.gatewaySubscriptionId).toBeNull();
+    expect(current()?.status).toBe("active");
+  });
+
+  it("se o Mercado Pago recusar o cancelamento, o valor não muda", async () => {
+    mocks.applyGatewayPreapprovalAction.mockRejectedValueOnce(new Error("O Mercado Pago não aceitou"));
+    const { updates } = stub({ subscription: subscription({ status: "active", gatewaySubscriptionId: "pre_1" }), plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 12990 } });
+    await expect(setMonthlyPrice(7, 0)).rejects.toThrow(/não aceitou/);
+    expect(updates.find(u => u.table === restaurants)).toBeUndefined();
+  });
+
+  it("pôr zero sem cobrança ativa só grava o valor", async () => {
+    const { updates } = stub({ subscription: subscription(), plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 12990 } });
+    await expect(setMonthlyPrice(7, 0)).resolves.toMatchObject({ gatewayCancelled: false, graceEndsAt: null });
+    expect(mocks.applyGatewayPreapprovalAction).not.toHaveBeenCalled();
+    expect(updates.find(u => u.table === subscriptions && "status" in u.values)).toBeUndefined();
+  });
+
+  it("sair do zero dá 7 dias para pagar: a loja volta ao teste até o fim do prazo", async () => {
+    const { current } = stub({ subscription: subscription({ status: "ended", currentPeriodEnd: Date.now() - 20 * DAY }), plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 0 } });
+    const antes = Date.now();
+    const r = await setMonthlyPrice(7, 14990);
+    expect(r.graceEndsAt).toBeGreaterThanOrEqual(antes + 7 * DAY);
+    expect(r.graceEndsAt).toBeLessThanOrEqual(Date.now() + 7 * DAY);
+    expect(current()).toMatchObject({ status: "trial", currentPeriodEnd: r.graceEndsAt, pastDueSince: null });
+  });
+
+  it("valor acima de zero que não vem do zero não mexe no teste nem no prazo", async () => {
+    const sub = subscription({ status: "ended", currentPeriodEnd: Date.now() - DAY });
+    const { current } = stub({ subscription: sub, plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 9900 } });
+    await expect(setMonthlyPrice(7, 14990)).resolves.toMatchObject({ graceEndsAt: null });
+    expect(current()).toMatchObject({ status: "ended", currentPeriodEnd: sub.currentPeriodEnd });
+  });
+
+  it("com valor zero não há pagamento: o checkout é recusado sem chamar o Mercado Pago", async () => {
+    mocks.getPlanByKey.mockResolvedValue(PLAN_LOJA);
+    stub({ subscription: subscription({ status: "ended" }), plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 0 } });
+    await expect(startOrChangePlan({ restaurantId: 7, planKey: PLAN_LOJA.key, payerEmail: "d@exemplo.test", backUrl: "https://loja.exemplo/m", actor: "a" })).rejects.toThrow(/sem cobrança/);
+    expect(mocks.createSubscriptionPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("resumo: teste vencido com valor zero não bloqueia e mostra R$ 0", async () => {
+    stub({ subscription: subscription({ status: "ended", currentPeriodEnd: Date.now() - DAY }), plan: PLAN_LOJA, restaurant: { monthlyPriceCents: 0 } });
+    await expect(tecnocelBillingSummary(7)).resolves.toMatchObject({ status: "ended", blocked: false, amountCents: 0 });
+  });
 });

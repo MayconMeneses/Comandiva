@@ -83,7 +83,7 @@ export async function getSubscriptionForRestaurant(restaurantId: number) {
   return row;
 }
 
-async function recordEvent(subscriptionId: number, eventType: string, before: unknown, after: unknown, actor?: string) {
+export async function recordEvent(subscriptionId: number, eventType: string, before: unknown, after: unknown, actor?: string) {
   const db = await getDb();
   if (!db) return;
   await db.insert(subscriptionEvents).values({
@@ -516,6 +516,8 @@ export async function startOrChangePlan(input: { restaurantId: number; planKey: 
   // O Tecnocel tem um plano só: "assinar o plano atual" fora de dia (teste, teste vencido, cancelada...) é o próprio
   // pagamento da mensalidade e segue para o checkout abaixo. No Comandiva, escolher o plano atual continua sem efeito.
   const tecnocelPaying = targetPlan.systemKey === "tecnocel" && !hasGoodStandingSubscription;
+  // Mensalidade zero (D-88): não há o que pagar, e o Mercado Pago não aceita cobrança de R$ 0.
+  if (tecnocelPaying && (await chargedPriceCents(input.restaurantId, targetPlan.priceCents)) === 0) throw new Error("Esta loja está sem cobrança: não há mensalidade a pagar.");
 
   if (targetPlan.id === current.plan.id && !tecnocelPaying) {
     if (current.subscription.scheduledPlanId) {
@@ -763,7 +765,9 @@ export async function computeSnapshotForRestaurant(restaurantId: number): Promis
   // lógica.
   // A regra fica em clientBilling.isAccessBlocked (o resumo do Tecnocel usa a mesma).
   const isPastDueBlocked = await isPastDueGraceExpired(subscription);
-  const blocked = isAccessBlocked({ status: subscription.status, pastDueBlocked: isPastDueBlocked });
+  // Loja do Tecnocel com mensalidade zero (D-88): sem cobrança, nunca bloqueia por pagamento.
+  const freeOfCharge = plan.systemKey === "tecnocel" && (await chargedPriceCents(restaurantId, plan.priceCents)) === 0;
+  const blocked = isAccessBlocked({ status: subscription.status, pastDueBlocked: isPastDueBlocked, freeOfCharge });
   const currentPlanFeatureIds = blocked ? new Set<string>() : new Set(allPlanFeatures.filter(row => row.planId === plan.id).map(row => row.featureId));
 
   const includedFeatures: string[] = [];

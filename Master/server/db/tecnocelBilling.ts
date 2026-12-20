@@ -25,10 +25,11 @@ export async function tecnocelBillingSummary(restaurantId: number): Promise<Tecn
   if (!current) throw new Error("Loja sem assinatura cadastrada.");
   const { subscription, plan } = current;
   const pastDueBlocked = await isPastDueGraceExpired(subscription);
+  const amountCents = await chargedPriceCents(restaurantId, plan.priceCents);
   return {
     status: subscription.status,
-    blocked: isAccessBlocked({ status: subscription.status, pastDueBlocked }),
-    amountCents: await chargedPriceCents(restaurantId, plan.priceCents),
+    blocked: isAccessBlocked({ status: subscription.status, pastDueBlocked, freeOfCharge: amountCents === 0 }),
+    amountCents,
     planKey: plan.key,
     planName: plan.name,
     currentPeriodEnd: subscription.currentPeriodEnd,

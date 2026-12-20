@@ -146,8 +146,14 @@ describe("painel: cadastro e reenvio da loja", () => {
     expect(r).toMatchObject({ restaurantId: 40, provisioned: false, temporaryPassword: null, message: expect.stringContaining("Reenviar") });
   });
 
-  it("recusa valor abaixo de R$ 1,00, conta sem o Tecnocel e owner sem o segundo passo", async () => {
-    await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER).create({ ...novo, monthlyPriceCents: 99 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  it("aceita mensalidade zero (loja sem cobrança, D-88)", async () => {
+    fetchMock.mockResolvedValue(resposta(201, { storeId: 7, temporaryPassword: "SenhaTemporaria1" }));
+    await masterPanelTecnocelStoresRouter.createCaller(OWNER).create({ ...novo, monthlyPriceCents: 0 });
+    expect(mocks.createRestaurantWithSubscription).toHaveBeenCalledWith(expect.objectContaining({ monthlyPriceCents: 0 }));
+  });
+
+  it("recusa valor negativo, conta sem o Tecnocel e owner sem o segundo passo", async () => {
+    await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER).create({ ...novo, monthlyPriceCents: -1 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(masterPanelTecnocelStoresRouter.createCaller(MEMBRO_COMANDIVA).create(novo)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER_SEM_SEGUNDO_PASSO).create(novo)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(mocks.createRestaurantWithSubscription).not.toHaveBeenCalled();

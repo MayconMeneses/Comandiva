@@ -21,8 +21,8 @@ export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
     onSuccess: () => { void utils.masterPanel.restaurants.list.invalidate(); },
   });
   const priceCents = priceText.trim() === "" ? null : parseReais(priceText);
-  const priceInvalid = priceText.trim() !== "" && (priceCents === null || priceCents < 100);
-  const ready = storeName.trim().length >= 2 && adminName.trim().length >= 2 && adminEmail.includes("@") && priceCents !== null && priceCents >= 100;
+  const priceInvalid = priceText.trim() !== "" && priceCents === null;
+  const ready = storeName.trim().length >= 2 && adminName.trim().length >= 2 && adminEmail.includes("@") && priceCents !== null;
 
   if (create.data) {
     return (
@@ -55,8 +55,8 @@ export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
         <Field label="E-mail de login do administrador *"><Input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="admin@loja.com" /></Field>
         <Field label="Telefone de contato"><Input value={contactPhone} onChange={event => setContactPhone(event.target.value)} placeholder="(85) 90000-0000" /></Field>
       </div>
-      <p className="mt-2 text-xs text-ink-soft">A loja começa com 7 dias grátis e depois paga este valor por mês. Dá para mudar o valor depois, no detalhe da loja.</p>
-      {priceInvalid ? <p className="mt-2 text-xs text-red-700">Informe um valor a partir de R$ 1,00, como 129,90.</p> : null}
+      <p className="mt-2 text-xs text-ink-soft">A loja começa com 7 dias grátis e depois paga este valor por mês. Com 0,00 ela fica sem cobrança e não é bloqueada. Dá para mudar o valor depois, no detalhe da loja.</p>
+      {priceInvalid ? <p className="mt-2 text-xs text-red-700">Informe o valor, como 129,90 (ou 0,00 para não cobrar).</p> : null}
       {create.error ? <p className="mt-3 text-xs text-red-700">{create.error.message}</p> : null}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose} disabled={create.isPending}>Cancelar</Button>

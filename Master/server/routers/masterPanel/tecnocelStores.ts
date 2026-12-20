@@ -36,7 +36,7 @@ export const masterPanelTecnocelStoresRouter = router({
     .input(
       z.object({
         storeName: z.string().trim().min(2).max(120),
-        monthlyPriceCents: z.number().int().min(100).max(10_000_000),
+        monthlyPriceCents: z.number().int().min(0).max(10_000_000),
         adminName: z.string().trim().min(2).max(120),
         adminEmail: z.string().trim().toLowerCase().email().max(254),
         contactPhone: z.string().trim().max(24).optional(),
