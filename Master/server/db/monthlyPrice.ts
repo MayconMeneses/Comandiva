@@ -18,6 +18,8 @@ export async function setMonthlyPrice(restaurantId: number, monthlyPriceCents: n
   if (!row) throw new Error("Cliente não encontrado.");
   const current = await getSubscriptionForRestaurant(restaurantId);
   if (!current) throw new Error("Cliente sem assinatura cadastrada.");
+  // Plano sem preço (plano base do Tecnocel): o valor da loja é o único preço, não dá para "voltar ao plano".
+  if (monthlyPriceCents === null && current.plan.priceCents <= 0) throw new Error("Esta loja não tem preço de plano: informe o valor da mensalidade.");
 
   let gatewayUpdated = false;
   const gatewayId = current.subscription.gatewaySubscriptionId;

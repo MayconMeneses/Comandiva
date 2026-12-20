@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   getRestaurantById: vi.fn(),
   createRestaurantWithSubscription: vi.fn(),
   setRestaurantApiKey: vi.fn(),
-  getPlanByKey: vi.fn(),
+  ensureTecnocelBasePlan: vi.fn(),
   recordPlatformAuditLog: vi.fn(),
 }));
 vi.mock("./_core/env", () => env);
@@ -26,7 +26,7 @@ vi.mock("./db/restaurants", () => ({
   createRestaurantWithSubscription: mocks.createRestaurantWithSubscription,
   setRestaurantApiKey: mocks.setRestaurantApiKey,
 }));
-vi.mock("./db/plans", () => ({ getPlanByKey: mocks.getPlanByKey }));
+vi.mock("./db/plans", () => ({ ensureTecnocelBasePlan: mocks.ensureTecnocelBasePlan }));
 
 import { provisionTecnocelStore, signTecnocelRequest } from "./_core/tecnocelProvision";
 import { masterPanelTecnocelStoresRouter } from "./routers/masterPanel/tecnocelStores";
@@ -54,7 +54,7 @@ beforeEach(() => {
   env.ENV.tecnocelUrl = "https://lojas.exemplo.test";
   env.ENV.tecnocelAllowHttp = false;
   vi.stubGlobal("fetch", fetchMock);
-  mocks.getPlanByKey.mockResolvedValue({ key: "tecnocel_mensal", systemKey: "tecnocel" });
+  mocks.ensureTecnocelBasePlan.mockResolvedValue({ key: "tecnocel", systemKey: "tecnocel" });
   mocks.createRestaurantWithSubscription.mockResolvedValue({ restaurantId: 40, apiKey: PEDIDO.apiKey });
   mocks.getRestaurantById.mockResolvedValue({ id: 40, systemKey: "tecnocel", name: "Loja Centro", contactName: "Dona", contactEmail: "Dona@Loja.test" });
 });
@@ -127,14 +127,14 @@ describe("adaptador do cadastro no Tecnocel", () => {
 });
 
 describe("painel: cadastro e reenvio da loja", () => {
-  const novo = { storeName: "Loja Centro", planKey: "tecnocel_mensal", adminName: "Dona", adminEmail: "Dona@Loja.test" };
+  const novo = { storeName: "Loja Centro", monthlyPriceCents: 12990, adminName: "Dona", adminEmail: "Dona@Loja.test" };
 
   it("cria o cliente do Tecnocel e a loja na instância; a senha volta só na resposta", async () => {
     fetchMock.mockResolvedValue(resposta(201, { storeId: 7, temporaryPassword: "Senha123Temporar" }));
     const r = await masterPanelTecnocelStoresRouter.createCaller(MEMBRO_TECNOCEL).create(novo);
 
     expect(r).toEqual({ restaurantId: 40, provisioned: true, message: null, temporaryPassword: "Senha123Temporar" });
-    expect(mocks.createRestaurantWithSubscription).toHaveBeenCalledWith(expect.objectContaining({ systemKey: "tecnocel", planKey: "tecnocel_mensal", deploymentUrl: "https://lojas.exemplo.test", contactEmail: "dona@loja.test" }));
+    expect(mocks.createRestaurantWithSubscription).toHaveBeenCalledWith(expect.objectContaining({ systemKey: "tecnocel", planKey: "tecnocel", monthlyPriceCents: 12990, deploymentUrl: "https://lojas.exemplo.test", contactEmail: "dona@loja.test" }));
     const corpo = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
     expect(corpo).toMatchObject({ clientId: 40, adminEmail: "dona@loja.test", operator: "master.3" });
     expect(JSON.stringify(mocks.recordPlatformAuditLog.mock.calls)).not.toContain("Senha123Temporar");
@@ -146,9 +146,8 @@ describe("painel: cadastro e reenvio da loja", () => {
     expect(r).toMatchObject({ restaurantId: 40, provisioned: false, temporaryPassword: null, message: expect.stringContaining("Reenviar") });
   });
 
-  it("recusa plano de outro sistema, conta sem o Tecnocel e owner sem o segundo passo", async () => {
-    mocks.getPlanByKey.mockResolvedValue({ key: "premium", systemKey: "comandiva" });
-    await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER).create({ ...novo, planKey: "premium" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  it("recusa valor abaixo de R$ 1,00, conta sem o Tecnocel e owner sem o segundo passo", async () => {
+    await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER).create({ ...novo, monthlyPriceCents: 99 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(masterPanelTecnocelStoresRouter.createCaller(MEMBRO_COMANDIVA).create(novo)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER_SEM_SEGUNDO_PASSO).create(novo)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(mocks.createRestaurantWithSubscription).not.toHaveBeenCalled();

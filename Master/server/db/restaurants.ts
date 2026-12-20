@@ -51,6 +51,8 @@ export type CreateRestaurantInput = {
   // true preserva o comportamento pra criação manual (Painel Master/CLI),
   // onde um operador humano já está decidindo conscientemente.
   grantTrial?: boolean;
+  // Mensalidade própria da loja (Tecnocel): substitui o preço do plano desde o cadastro.
+  monthlyPriceCents?: number | null;
   // Sistema do cliente (padrão Comandiva). O plano precisa ser do mesmo sistema.
   systemKey?: SystemKey;
   // true = o teste grátis de 7 dias começa já no cadastro (loja do Tecnocel, D-86). Padrão: só na entrega.
@@ -117,6 +119,7 @@ export async function createRestaurantWithSubscription(input: CreateRestaurantIn
     deliveredAt: null,
     // A promoção de lançamento é do Comandiva; a loja do Tecnocel paga o valor cheio (D-86).
     promoEligible: LAUNCH_PROMO_ACTIVE && systemKey === DEFAULT_SYSTEM,
+    monthlyPriceCents: input.monthlyPriceCents ?? null,
     createdAt: now,
     updatedAt: now,
   });

@@ -290,7 +290,7 @@ export default function RestaurantDetail() {
 
       {tab === "plano" && subscription ? (
         <div className="mt-4 space-y-4 rounded-xl border border-border bg-paper-raised p-4 text-sm">
-          <p><span className="text-ink-soft">Plano atual:</span> <strong>{subscription.plan.name}</strong> ({money(subscription.plan.priceCents)}/mês)</p>
+          <p><span className="text-ink-soft">Plano atual:</span> <strong>{subscription.plan.name}</strong> ({money(restaurant.monthlyPriceCents ?? subscription.plan.priceCents)}/mês)</p>
           <p><span className="text-ink-soft">Status da assinatura:</span> <Badge status={subscription.subscription.status}>{subscription.subscription.status}</Badge></p>
           <p><span className="text-ink-soft">Período atual até:</span> {new Date(subscription.subscription.currentPeriodEnd).toLocaleDateString("pt-BR")}</p>
           {restaurant.systemKey === "tecnocel" ? <MonthlyPriceForm key={restaurant.monthlyPriceCents ?? "plano"} restaurantId={restaurantId} currentCents={restaurant.monthlyPriceCents ?? null} planCents={subscription.plan.priceCents} onDone={() => void detail.refetch()} /> : null}

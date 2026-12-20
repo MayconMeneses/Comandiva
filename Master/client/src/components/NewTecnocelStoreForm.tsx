@@ -2,26 +2,27 @@ import { TemporaryPasswordBox } from "@/components/TecnocelResend";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { trpc } from "@/lib/trpc";
+import { parseReais } from "@shared/reais";
 import { useState } from "react";
 
 /**
  * Cadastro de loja do Tecnocel (fase 3): cria o cliente aqui e a loja na instância. Se a instância não responder, o
- * cliente fica registrado e o detalhe dele oferece "Reenviar cadastro".
+ * cliente fica registrado e o detalhe dele oferece "Reenviar cadastro". O valor da mensalidade é escolhido aqui, por
+ * loja, e muda depois em "Mensalidade desta loja" no detalhe do cliente.
  */
 export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
   const utils = trpc.useUtils();
-  const plans = trpc.masterPanel.plans.list.useQuery({ systemKey: "tecnocel" });
-  const activePlans = (plans.data?.plans ?? []).filter(plan => plan.active);
   const [storeName, setStoreName] = useState("");
-  const [planKey, setPlanKey] = useState("");
+  const [priceText, setPriceText] = useState("");
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const create = trpc.masterPanel.tecnocelStores.create.useMutation({
     onSuccess: () => { void utils.masterPanel.restaurants.list.invalidate(); },
   });
-  const chosenPlan = planKey || activePlans[0]?.key || "";
-  const ready = storeName.trim().length >= 2 && adminName.trim().length >= 2 && adminEmail.includes("@") && chosenPlan !== "";
+  const priceCents = priceText.trim() === "" ? null : parseReais(priceText);
+  const priceInvalid = priceText.trim() !== "" && (priceCents === null || priceCents < 100);
+  const ready = storeName.trim().length >= 2 && adminName.trim().length >= 2 && adminEmail.includes("@") && priceCents !== null && priceCents >= 100;
 
   if (create.data) {
     return (
@@ -47,23 +48,22 @@ export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
       <h2 className="text-base font-semibold text-ink">Nova loja</h2>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Nome da loja *"><Input value={storeName} onChange={event => setStoreName(event.target.value)} placeholder="Nome da loja" /></Field>
-        <Field label="Plano">
-          <select value={chosenPlan} onChange={event => setPlanKey(event.target.value)} className="h-9 w-full rounded-lg border border-border bg-paper-raised px-2 text-sm">
-            {activePlans.length === 0 ? <option value="">Nenhum plano do Tecnocel (crie em Planos)</option> : null}
-            {activePlans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
-          </select>
+        <Field label="Mensalidade da loja (R$) *">
+          <Input inputMode="decimal" value={priceText} onChange={event => setPriceText(event.target.value)} placeholder="Ex.: 129,90" />
         </Field>
         <Field label="Nome do administrador *"><Input value={adminName} onChange={event => setAdminName(event.target.value)} placeholder="Quem vai administrar a loja" /></Field>
         <Field label="E-mail de login do administrador *"><Input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="admin@loja.com" /></Field>
         <Field label="Telefone de contato"><Input value={contactPhone} onChange={event => setContactPhone(event.target.value)} placeholder="(85) 90000-0000" /></Field>
       </div>
+      <p className="mt-2 text-xs text-ink-soft">A loja começa com 7 dias grátis e depois paga este valor por mês. Dá para mudar o valor depois, no detalhe da loja.</p>
+      {priceInvalid ? <p className="mt-2 text-xs text-red-700">Informe um valor a partir de R$ 1,00, como 129,90.</p> : null}
       {create.error ? <p className="mt-3 text-xs text-red-700">{create.error.message}</p> : null}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose} disabled={create.isPending}>Cancelar</Button>
         <Button
           disabled={!ready || create.isPending}
           onClick={() => create.mutate({
-            storeName: storeName.trim(), planKey: chosenPlan, adminName: adminName.trim(),
+            storeName: storeName.trim(), monthlyPriceCents: priceCents ?? 0, adminName: adminName.trim(),
             adminEmail: adminEmail.trim(), contactPhone: contactPhone.trim() || undefined,
           })}
         >

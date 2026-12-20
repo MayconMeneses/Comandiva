@@ -1,4 +1,4 @@
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { billingPayments, plans, restaurants, subscriptionEvents, subscriptions } from "../../drizzle/schema";
 
@@ -55,9 +55,14 @@ export async function getDashboardSummary(systemKey = "comandiva") {
   const [restaurantsByStatus, activeSubscriptionsByPlan, [newCustomersRow], planChangeEvents, allPlans, [paymentsRow], signupsTrend] = await Promise.all([
     db.select({ status: restaurants.status, total: count() }).from(restaurants).where(eq(restaurants.systemKey, systemKey)).groupBy(restaurants.status),
     db
-      .select({ planKey: plans.key, planName: plans.name, priceCents: plans.priceCents, total: count() })
+      .select({
+        planKey: plans.key, planName: plans.name, priceCents: plans.priceCents, total: count(),
+        // Valor por cliente do Tecnocel (monthlyPriceCents) vence o preço do plano; sem ele, vale o do plano.
+        revenueCents: sql<number>`coalesce(sum(coalesce(${restaurants.monthlyPriceCents}, ${plans.priceCents})), 0)`,
+      })
       .from(subscriptions)
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
+      .innerJoin(restaurants, eq(subscriptions.restaurantId, restaurants.id))
       .where(and(eq(subscriptions.status, "active"), eq(plans.systemKey, systemKey)))
       .groupBy(plans.key, plans.name, plans.priceCents),
     db
@@ -77,9 +82,9 @@ export async function getDashboardSummary(systemKey = "comandiva") {
     getSignupsTrend(db, systemKey),
   ]);
 
-  // MRR = preço do plano × nº de assinaturas ativas nele — válido mesmo sem
-  // cobrança real integrada ainda, porque é a própria definição de MRR.
-  const mrrCents = activeSubscriptionsByPlan.reduce((total, row) => total + row.priceCents * row.total, 0);
+  // MRR = soma do valor mensal de cada assinatura ativa: o valor próprio do cliente (Tecnocel) ou o preço do plano.
+  // Válido mesmo sem cobrança real integrada ainda, porque é a própria definição de MRR.
+  const mrrCents = activeSubscriptionsByPlan.reduce((total, row) => total + Number(row.revenueCents), 0);
 
   const positionByKey = new Map(allPlans.map(plan => [plan.key, plan.position]));
   let upgrades = 0;

@@ -7,20 +7,22 @@ import { useState } from "react";
 const money = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
 
 /**
- * Mensalidade desta loja do Tecnocel (D-84): substitui o preço do plano. Vazio volta ao preço do plano. Com cobrança
- * automática ativa, o servidor troca antes o valor da próxima cobrança no Mercado Pago.
+ * Mensalidade desta loja do Tecnocel (D-84): substitui o preço do plano. Vazio volta ao preço do plano, menos quando o
+ * plano não tem preço (plano base, valor escolhido no cadastro): aí o valor é obrigatório. Com cobrança automática
+ * ativa, o servidor troca antes o valor da próxima cobrança no Mercado Pago.
  */
 export function MonthlyPriceForm({ restaurantId, currentCents, planCents, onDone }: { restaurantId: number; currentCents: number | null; planCents: number; onDone: () => void }) {
   const [texto, setTexto] = useState(currentCents == null ? "" : (currentCents / 100).toFixed(2).replace(".", ","));
   const salvar = trpc.masterPanel.billing.setMonthlyPrice.useMutation({ onSuccess: onDone });
   const centavos = texto.trim() === "" ? null : parseReais(texto);
-  const invalido = texto.trim() !== "" && (centavos === null || centavos < 100);
+  const exigeValor = planCents === 0;
+  const invalido = (texto.trim() === "" && exigeValor) || (texto.trim() !== "" && (centavos === null || centavos < 100));
 
   return (
     <div className="rounded-lg border border-border bg-paper p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Mensalidade desta loja</p>
       <p className="mt-1 text-xs text-ink-soft">
-        Hoje: <strong>{money(currentCents ?? planCents)}</strong>{currentCents == null ? " (preço do plano)" : " (valor próprio)"}. Deixe vazio para voltar ao preço do plano.
+        Hoje: <strong>{money(currentCents ?? planCents)}</strong>{currentCents == null ? " (preço do plano)" : " (valor próprio)"}.{exigeValor ? "" : " Deixe vazio para voltar ao preço do plano."}
       </p>
       <form
         className="mt-2 flex flex-wrap items-center gap-2"

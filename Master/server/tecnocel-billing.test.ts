@@ -189,6 +189,12 @@ describe("valor por loja", () => {
     expect(mocks.updateSubscriptionPreapproval).not.toHaveBeenCalled();
     expect(updates.find(u => u.table === restaurants)?.values.monthlyPriceCents).toBeNull();
   });
+
+  it("plano base sem preço: não volta ao plano, o valor da loja é obrigatório", async () => {
+    const { updates } = stub({ subscription: subscription(), plan: { ...PLAN_TECNOCEL, priceCents: 0 }, restaurant: { monthlyPriceCents: 15900 } });
+    await expect(setMonthlyPrice(7, null)).rejects.toThrow(/informe o valor/);
+    expect(updates.find(u => u.table === restaurants)).toBeUndefined();
+  });
 });
 
 describe("checkout abandonado no teste", () => {

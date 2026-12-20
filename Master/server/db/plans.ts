@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { cached, getDb, PLANS_CACHE_TTL_MS } from "./client";
 import { features, planFeatures, planLimits, plans } from "../../drizzle/schema";
 
@@ -93,6 +93,32 @@ export async function savePlan(input: {
   if (!input.key) throw new Error("key é obrigatório para criar um novo plano");
   const result = await db.insert(plans).values({ ...values, key: input.key, systemKey: input.systemKey ?? "comandiva", createdAt: now });
   return { id: Number(result[0].insertId) };
+}
+
+/**
+ * Plano base das lojas do Tecnocel: o valor de cada loja fica no cadastro dela (monthlyPriceCents), não no plano. A
+ * assinatura precisa de um plano, então todas as lojas usam este, criado na primeira vez com preço zero e na próxima
+ * posição livre (a posição é única entre todos os planos).
+ */
+export const TECNOCEL_BASE_PLAN_KEY = "tecnocel";
+
+export async function ensureTecnocelBasePlan() {
+  const existing = await getPlanByKey(TECNOCEL_BASE_PLAN_KEY);
+  if (existing) return existing;
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const [row] = await db.select({ max: sql<number>`coalesce(max(${plans.position}), 0)` }).from(plans);
+  try {
+    await savePlan({ key: TECNOCEL_BASE_PLAN_KEY, systemKey: "tecnocel", name: "Tecnocel (valor por loja)", priceCents: 0, position: Number(row?.max ?? 0) + 1, active: true });
+  } catch (error) {
+    // Dois cadastros ao mesmo tempo: o outro criou primeiro; vale o dele.
+    const created = await getPlanByKey(TECNOCEL_BASE_PLAN_KEY);
+    if (created) return created;
+    throw error;
+  }
+  const plan = await getPlanByKey(TECNOCEL_BASE_PLAN_KEY);
+  if (!plan) throw new Error("Não foi possível criar o plano base do Tecnocel.");
+  return plan;
 }
 
 /** featureId é a PK — cria a feature se não existir, ou atualiza nome/descrição/categoria se já existir. */

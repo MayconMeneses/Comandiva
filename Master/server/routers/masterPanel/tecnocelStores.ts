@@ -5,7 +5,7 @@ import { assertRestaurantAccess, assertSystemAccess } from "../../_core/systemAc
 import { provisionTecnocelStore, tecnocelBaseUrl, type TecnocelProvisionResult } from "../../_core/tecnocelProvision";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
 import { recordPlatformAuditLog } from "../../db/auditLog";
-import { getPlanByKey } from "../../db/plans";
+import { ensureTecnocelBasePlan } from "../../db/plans";
 import { createRestaurantWithSubscription, setRestaurantApiKey } from "../../db/restaurants";
 
 /**
@@ -13,6 +13,8 @@ import { createRestaurantWithSubscription, setRestaurantApiKey } from "../../db/
  * pelo contrato assinado (tecnocelProvision.ts). "Reenviar" gera chave nova e só a grava aqui depois que o Tecnocel
  * aceitar; ele acha a loja pelo id do cliente, troca a chave e, se o administrador nunca entrou, dá senha nova.
  * A senha temporária volta uma vez na resposta e não fica em log nem na auditoria.
+ * O valor da mensalidade é escolhido no próprio cadastro (dono, 2026-12-19): toda loja usa o plano base do Tecnocel e
+ * o valor dela fica em monthlyPriceCents, que se troca depois em "Mensalidade desta loja".
  */
 const restaurantsProcedure = platformAdminProcedureFor("restaurantes");
 
@@ -34,7 +36,7 @@ export const masterPanelTecnocelStoresRouter = router({
     .input(
       z.object({
         storeName: z.string().trim().min(2).max(120),
-        planKey: z.string().trim().min(1).max(40),
+        monthlyPriceCents: z.number().int().min(100).max(10_000_000),
         adminName: z.string().trim().min(2).max(120),
         adminEmail: z.string().trim().toLowerCase().email().max(254),
         contactPhone: z.string().trim().max(24).optional(),
@@ -43,13 +45,13 @@ export const masterPanelTecnocelStoresRouter = router({
     .mutation(async ({ input, ctx }) => {
       assertSystemAccess(ctx.platformAdmin, "tecnocel");
       if (!tecnocelBaseUrl()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O cadastro no Tecnocel não está configurado (TECNOCEL_URL e TECNOCEL_PROVISION_SECRET)." });
-      const plan = await getPlanByKey(input.planKey);
-      if (!plan || plan.systemKey !== "tecnocel") throw new TRPCError({ code: "BAD_REQUEST", message: "Plano não encontrado para o Tecnocel." });
+      const plan = await ensureTecnocelBasePlan();
 
       const created = await createRestaurantWithSubscription({
         name: input.storeName,
         planKey: plan.key,
         systemKey: "tecnocel",
+        monthlyPriceCents: input.monthlyPriceCents,
         deploymentUrl: tecnocelBaseUrl(),
         contactName: input.adminName,
         contactEmail: input.adminEmail,
@@ -72,7 +74,7 @@ export const masterPanelTecnocelStoresRouter = router({
         action: "tecnocel.store_created",
         entityType: "restaurant",
         entityId: created.restaurantId,
-        after: { name: input.storeName, planKey: plan.key, provisioned: result.ok, ...(result.ok ? { storeId: result.storeId } : { failure: result.kind }) },
+        after: { name: input.storeName, planKey: plan.key, monthlyPriceCents: input.monthlyPriceCents, provisioned: result.ok, ...(result.ok ? { storeId: result.storeId } : { failure: result.kind }) },
         ip: ctx.req.ip,
       });
       if (!result.ok) return { restaurantId: created.restaurantId, provisioned: false as const, message: result.message, temporaryPassword: null };
