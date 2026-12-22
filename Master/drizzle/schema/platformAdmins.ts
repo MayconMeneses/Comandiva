@@ -30,14 +30,14 @@ export const platformAdmins = mysqlTable(
     active: boolean("active").notNull().default(true),
     // 2FA (TOTP) do Painel Master — totpSecret é o segredo CRIPTOGRAFADO
     // (AES-256-GCM, formato "v1:iv:tag:cipher", ver server/_core/totpCrypto.ts),
-    // nunca em texto puro. totpEnabled=false + totpSecret preenchido = setup
-    // iniciado mas ainda não confirmado com o primeiro código.
+    // nunca em texto puro. Só é gravado depois que o primeiro
+    // código bate. Sobras do uso antigo (até 2026-10) foram apagadas na migração 0019.
     totpSecret: varchar("totpSecret", { length: 255 }),
     totpEnabled: boolean("totpEnabled").notNull().default(false),
     // Último "passo" de 30s do TOTP já aceito — impede reusar o mesmo código.
     totpLastStep: bigint("totpLastStep", { mode: "number", unsigned: true }),
-    // Pergunta de segurança + código de 4 dígitos (segundo passo do login, no lugar do
-    // TOTP acima, que ficou sem uso). Só HASH: "v1:sal:scrypt" — ver server/_core/securityAnswers.ts.
+    // Pergunta de segurança + código de 4 dígitos (segundo passo do login, pedido junto
+    // com o código do aplicativo acima quando a conta tem os dois). Só HASH: "v1:sal:scrypt" — ver server/_core/securityAnswers.ts.
     securityEnabled: boolean("securityEnabled").notNull().default(false),
     securityFriendHash: varchar("securityFriendHash", { length: 255 }),
     securityPinHash: varchar("securityPinHash", { length: 255 }),

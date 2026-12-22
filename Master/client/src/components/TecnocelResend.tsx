@@ -1,3 +1,4 @@
+import { SharedEmailCheckbox } from "@/components/TecnocelReleaseEmail";
 import { Button } from "@/components/ui/Button";
 import { copyToClipboard } from "@/lib/clipboard";
 import { trpc } from "@/lib/trpc";
@@ -9,6 +10,7 @@ import { useState } from "react";
  */
 export function TecnocelResend({ restaurantId, onDone }: { restaurantId: number; onDone: () => void }) {
   const [confirming, setConfirming] = useState(false);
+  const [allowSharedEmail, setAllowSharedEmail] = useState(false);
   const resend = trpc.masterPanel.tecnocelStores.resend.useMutation({ onSuccess: onDone });
 
   return (
@@ -19,11 +21,12 @@ export function TecnocelResend({ restaurantId, onDone }: { restaurantId: number;
         ainda não entrou nenhuma vez, ele recebe uma senha temporária nova.
       </p>
       {resend.data ? <TemporaryPasswordBox password={resend.data.temporaryPassword} onClose={() => resend.reset()} /> : null}
+      {!resend.data ? <SharedEmailCheckbox checked={allowSharedEmail} onChange={setAllowSharedEmail} /> : null}
       {!resend.data && !confirming ? <Button variant="outline" className="mt-2" onClick={() => setConfirming(true)}>Reenviar cadastro</Button> : null}
       {confirming ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-xs text-ink">A chave atual da loja deixa de valer. Continuar?</span>
-          <Button disabled={resend.isPending} onClick={() => resend.mutate({ restaurantId }, { onSettled: () => setConfirming(false) })}>
+          <Button disabled={resend.isPending} onClick={() => resend.mutate({ restaurantId, allowSharedEmail }, { onSettled: () => setConfirming(false) })}>
             {resend.isPending ? "Reenviando…" : "Sim, reenviar"}
           </Button>
           <Button variant="ghost" disabled={resend.isPending} onClick={() => setConfirming(false)}>Cancelar</Button>

@@ -162,7 +162,7 @@ describe("login com a verificação ligada", () => {
     expect(result).toMatchObject({ requiresSecurity: false, email: state.admin.email });
     const [, token] = ctx.res.cookie.mock.calls[0] ?? [];
     expect(await verifyPlatformSessionToken(token as string)).toMatchObject({ adminId: state.admin.id });
-    expect(state.telegram.at(-1)).toContain("sim");
+    expect(state.telegram.at(-1)).toContain("Segundo passo: pergunta + código de 4 números");
     expect(state.audit.map(entry => entry.action)).toContain("admin.login_success");
   });
 

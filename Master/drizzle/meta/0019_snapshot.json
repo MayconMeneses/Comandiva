@@ -1,8 +1,8 @@
 {
+  "id": "83ba0ca7-4649-4f7f-b53c-ed79c984eacd",
+  "prevId": "b03f5239-aea4-4b51-9c5b-70e78452143f",
   "version": "5",
   "dialect": "mysql",
-  "id": "3caa4183-1f37-45b5-9290-4309a6684069",
-  "prevId": "b03f5239-aea4-4b51-9c5b-70e78452143f",
   "tables": {
     "restaurants": {
       "name": "restaurants",
@@ -1557,89 +1557,13 @@
       },
       "uniqueConstraints": {},
       "checkConstraint": {}
-    },
-    "restaurant_kitchen_settings": {
-      "name": "restaurant_kitchen_settings",
-      "columns": {
-        "restaurantId": {
-          "name": "restaurantId",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tvAuthorized": {
-          "name": "tvAuthorized",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "isException": {
-          "name": "isException",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "justification": {
-          "name": "justification",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "mode": {
-          "name": "mode",
-          "type": "enum('PRINT','TV','BOTH')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'PRINT'"
-        },
-        "authorizedAt": {
-          "name": "authorizedAt",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "authorizedByAdminId": {
-          "name": "authorizedByAdminId",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "updatedAt": {
-          "name": "updatedAt",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "restaurant_kitchen_settings_restaurantId": {
-          "name": "restaurant_kitchen_settings_restaurantId",
-          "columns": [
-            "restaurantId"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
     }
   },
   "views": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
+    "tables": {}
   },
   "internal": {
     "tables": {},

@@ -175,7 +175,7 @@ As rotas de "pronto" do aparelho e da equipe chamam a mesma função. Regra não
 
 Nada muda para eles. A tela `/cozinha` segue no plano e o comprovante segue saindo no aceite, que é o que "só impressora" faz. Não é preciso autorizar ninguém em massa: todos começam em "só impressora", e o Master muda um por um.
 
-Ordem de publicação: Master primeiro (migration `0019`), restaurantes depois (`0047` e `0048`). Em cada um, a migration roda antes do código novo.
+Ordem de publicação: Master primeiro (migration `0020`), restaurantes depois (`0047` e `0048`). Em cada um, a migration roda antes do código novo.
 
 ## 10. Testes
 

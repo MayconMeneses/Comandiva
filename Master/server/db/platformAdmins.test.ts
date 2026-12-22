@@ -64,7 +64,7 @@ beforeEach(() => {
 });
 
 describe("segredos nunca saem nas respostas de equipe", () => {
-  it("listPlatformAdmins remove hash de senha, hashes das respostas de segurança, segredo do TOTP antigo e marco de sessão — mantém só o booleano securityEnabled", async () => {
+  it("listPlatformAdmins remove hash de senha, hashes das respostas de segurança, segredo do aplicativo e marco de sessão — mantém só o booleano securityEnabled", async () => {
     const [admin] = await listPlatformAdmins();
     expect(admin).toMatchObject({ id: 1, securityEnabled: true });
     for (const key of ["passwordHash", "totpSecret", "totpLastStep", "securityFriendHash", "securityPinHash", "sessionsValidAfter"]) expect(admin).not.toHaveProperty(key);
@@ -123,7 +123,7 @@ describe("authenticatePlatformAdmin — mesmo trabalho (scrypt) em qualquer falh
   it("senha certa de conta ativa: ok, sem dummy, e sem vazar hash/segredo", async () => {
     h.rows = [{ ...baseRow, passwordHash: await hashPlatformPassword("senha-certa") }];
     const result = await authenticatePlatformAdmin("dono@exemplo.com", "senha-certa");
-    expect(result).toEqual({ ok: true, admin: { id: 1, name: "Dono", email: "dono@exemplo.com", securityEnabled: true } });
+    expect(result).toEqual({ ok: true, admin: { id: 1, name: "Dono", email: "dono@exemplo.com", securityEnabled: true, totpEnabled: false } });
     expect(h.dummySpy).not.toHaveBeenCalled();
   });
 

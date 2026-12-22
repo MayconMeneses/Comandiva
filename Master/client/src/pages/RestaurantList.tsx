@@ -71,9 +71,9 @@ export default function RestaurantList() {
 
   return (
     <PanelLayout>
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-ink">{info.clientsLabel}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <select value={status} onChange={event => applyFilter(setStatus)(event.target.value as typeof status)} className="h-9 rounded-lg border border-border bg-paper-raised px-2 text-sm">
             <option value="">Todos os status</option>
             <option value="active">Ativo</option>

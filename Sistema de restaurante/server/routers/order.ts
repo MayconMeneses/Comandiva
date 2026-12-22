@@ -418,7 +418,7 @@ export const orderRouter = router({
   // alguém de varrer números em sequência e descobrir quem tem pedido em
   // andamento agora (e quanto está gastando), sem punir o cliente que fica
   // com a própria página de acompanhamento aberta (ela consulta o mesmo
-  // telefone automaticamente a cada 15s). Mesmo raciocínio do customer.lookupByPhone.
+  // telefone automaticamente a cada 15s).
   track: publicProcedure.input(z.object({ phone: phoneSchema })).query(async ({ input, ctx }) => {
     const limit = checkDistinctRateLimit(`order-track:${ctx.req.ip}`, input.phone, 20);
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas consultas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });

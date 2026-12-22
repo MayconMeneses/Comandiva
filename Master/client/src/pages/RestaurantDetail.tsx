@@ -2,6 +2,8 @@ import { ActiveSupportSessions } from "@/components/ActiveSupportSessions";
 import { PanelLayout } from "@/components/PanelLayout";
 import { KitchenTvForm } from "@/components/KitchenTvForm";
 import { MonthlyPriceForm } from "@/components/MonthlyPriceForm";
+import { TecnocelDelete } from "@/components/TecnocelDelete";
+import { TecnocelReleaseEmail } from "@/components/TecnocelReleaseEmail";
 import { TecnocelResend } from "@/components/TecnocelResend";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -87,8 +89,8 @@ export default function RestaurantDetail() {
 
   return (
     <PanelLayout>
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 break-words">
           <h1 className="text-xl font-bold text-ink">{restaurant.name}</h1>
           <p className="text-sm text-ink-soft">{restaurant.contactEmail ?? "sem e-mail de contato"}</p>
         </div>
@@ -212,7 +214,13 @@ export default function RestaurantDetail() {
           </div>
           ) : <SystemPendingNote className="mt-3" system={info.name} />}
 
-          {restaurant.systemKey === "tecnocel" ? <TecnocelResend restaurantId={restaurantId} onDone={() => void detail.refetch()} /> : (
+          {restaurant.systemKey === "tecnocel" ? (
+            <>
+              <TecnocelResend restaurantId={restaurantId} onDone={() => void detail.refetch()} />
+              <TecnocelReleaseEmail restaurantId={restaurantId} />
+              <TecnocelDelete restaurantId={restaurantId} storeName={restaurant.name} />
+            </>
+          ) : (
           <div className="mt-3 rounded-lg border border-border bg-paper p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">API key</p>
             <p className="mt-1 text-xs text-ink-soft">Prefixo atual: <span className="font-mono">{restaurant.apiKeyPrefix}</span>. Rotacionar gera uma chave nova e invalida a antiga imediatamente.</p>

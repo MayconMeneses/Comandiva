@@ -1,6 +1,7 @@
 import { router } from "../../_core/trpc";
 import { masterPanelAuthRouter } from "./auth";
 import { masterPanelSecurityRouter } from "./security";
+import { masterPanelAppCodeRouter } from "./appCode";
 import { masterPanelDashboardRouter } from "./dashboard";
 import { masterPanelRestaurantsRouter } from "./restaurants";
 import { masterPanelPlansRouter } from "./plans";
@@ -17,6 +18,7 @@ import { masterPanelKitchenTvRouter } from "./kitchenTv";
 export const masterPanelRouter = router({
   auth: masterPanelAuthRouter,
   security: masterPanelSecurityRouter,
+  appCode: masterPanelAppCodeRouter,
   dashboard: masterPanelDashboardRouter,
   restaurants: masterPanelRestaurantsRouter,
   plans: masterPanelPlansRouter,

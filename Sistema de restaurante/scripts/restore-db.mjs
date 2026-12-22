@@ -40,7 +40,7 @@ if (input.endsWith(".sql")) {
     const authTag = raw.subarray(raw.length - 16);
     const ciphertext = raw.subarray(28, raw.length - 16);
     const derivedKey = await scrypt(encryptionKey, salt, 32);
-    const decipher = createDecipheriv("aes-256-gcm", derivedKey, iv);
+    const decipher = createDecipheriv("aes-256-gcm", derivedKey, iv, { authTagLength: 16 });
     decipher.setAuthTag(authTag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     bundlePath = `${workDir}/bundle.tar.gz`;

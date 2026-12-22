@@ -15,6 +15,8 @@ export type TecnocelProvisionInput = {
   apiKey: string;
   /** Identificador sem dado pessoal (o Tecnocel recusa e-mail no registro de segurança), ex.: master.12. */
   operator: string;
+  /** Libera, só para esta loja, um e-mail de login já usado em outra (dono com mais de uma loja). */
+  allowSharedEmail?: boolean;
 };
 
 export type TecnocelProvisionResult =
@@ -44,19 +46,18 @@ export function signTecnocelRequest(secret: string, timestamp: string, nonce: st
   return createHmac("sha256", secret).update(`${timestamp}\n${nonce}\n${body}`).digest("hex");
 }
 
-export async function provisionTecnocelStore(input: TecnocelProvisionInput): Promise<TecnocelProvisionResult> {
+/** POST assinado ao Tecnocel. "not_configured": sem URL ou segredo; null: não respondeu. Sem redirecionamento. */
+export async function postSignedToTecnocel(path: string, payload: unknown, timeoutMs = 10_000): Promise<Response | "not_configured" | null> {
   const base = tecnocelBaseUrl();
-  if (!base) return { ok: false, kind: "not_configured", message: MESSAGES.not_configured };
-
-  const body = JSON.stringify(input);
+  if (!base) return "not_configured";
+  const body = JSON.stringify(payload);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = randomBytes(16).toString("hex");
-  let response: Response;
   try {
-    response = await fetch(`${base}/platform/stores`, {
+    return await fetch(`${base}${path}`, {
       method: "POST",
       redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
@@ -67,8 +68,14 @@ export async function provisionTecnocelStore(input: TecnocelProvisionInput): Pro
       body,
     });
   } catch {
-    return { ok: false, kind: "unavailable", message: MESSAGES.unavailable };
+    return null;
   }
+}
+
+export async function provisionTecnocelStore(input: TecnocelProvisionInput): Promise<TecnocelProvisionResult> {
+  const response = await postSignedToTecnocel("/platform/stores", input);
+  if (response === "not_configured") return { ok: false, kind: "not_configured", message: MESSAGES.not_configured };
+  if (!response) return { ok: false, kind: "unavailable", message: MESSAGES.unavailable };
 
   if (response.status === 200 || response.status === 201) {
     const data = (await response.json().catch(() => null)) as { storeId?: unknown; temporaryPassword?: unknown } | null;
@@ -82,7 +89,7 @@ export async function provisionTecnocelStore(input: TecnocelProvisionInput): Pro
   if (response.status === 401) return { ok: false, kind: "unauthorized", message: MESSAGES.unauthorized };
   if (response.status === 409) {
     const data = (await response.json().catch(() => null)) as { code?: unknown } | null;
-    const message = data?.code === "email_taken" ? "Este e-mail de login já é usado em outra loja do Tecnocel." : "Já existe uma loja com este nome no Tecnocel.";
+    const message = data?.code === "email_taken" ? "Este e-mail de login já é usado em outra loja do Tecnocel. Se as lojas são do mesmo dono, uma conta owner pode liberar o e-mail em \"Reenviar cadastro\"." : "Já existe uma loja com este nome no Tecnocel.";
     return { ok: false, kind: "conflict", message };
   }
   if (response.status === 422) return { ok: false, kind: "invalid", message: MESSAGES.invalid };

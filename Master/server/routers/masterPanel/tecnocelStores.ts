@@ -3,7 +3,9 @@ import { z } from "zod";
 import { generateApiKey } from "../../_core/apiKey";
 import { assertRestaurantAccess, assertSystemAccess } from "../../_core/systemAccess";
 import { provisionTecnocelStore, tecnocelBaseUrl, type TecnocelProvisionResult } from "../../_core/tecnocelProvision";
+import { releaseTecnocelEmail } from "../../_core/tecnocelReleaseEmail";
 import { platformAdminProcedureFor, router } from "../../_core/trpc";
+import { deleteTecnocelStoreProcedure } from "./tecnocelDelete";
 import { recordPlatformAuditLog } from "../../db/auditLog";
 import { ensureTecnocelBasePlan } from "../../db/plans";
 import { createRestaurantWithSubscription, setRestaurantApiKey } from "../../db/restaurants";
@@ -20,10 +22,14 @@ const restaurantsProcedure = platformAdminProcedureFor("restaurantes");
 
 const ownerProcedure = restaurantsProcedure.use(({ ctx, next }) => {
   if (ctx.platformAdmin.role !== "owner") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Só uma conta owner pode reenviar o cadastro (troca a chave de API da loja)." });
+    throw new TRPCError({ code: "FORBIDDEN", message: "Só uma conta owner pode reenviar o cadastro ou liberar e-mail." });
   }
   return next();
 });
+
+function assertCanShareEmail(role: string) {
+  if (role !== "owner") throw new TRPCError({ code: "FORBIDDEN", message: "Só uma conta owner pode liberar um e-mail já usado em outra loja." });
+}
 
 function failIfNotOk(result: TecnocelProvisionResult): asserts result is Extract<TecnocelProvisionResult, { ok: true }> {
   if (result.ok) return;
@@ -32,6 +38,8 @@ function failIfNotOk(result: TecnocelProvisionResult): asserts result is Extract
 }
 
 export const masterPanelTecnocelStoresRouter = router({
+  delete: deleteTecnocelStoreProcedure,
+
   create: restaurantsProcedure
     .input(
       z.object({
@@ -40,10 +48,12 @@ export const masterPanelTecnocelStoresRouter = router({
         adminName: z.string().trim().min(2).max(120),
         adminEmail: z.string().trim().toLowerCase().email().max(254),
         contactPhone: z.string().trim().max(24).optional(),
+        allowSharedEmail: z.boolean().optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
       assertSystemAccess(ctx.platformAdmin, "tecnocel");
+      if (input.allowSharedEmail) assertCanShareEmail(ctx.platformAdmin.role);
       if (!tecnocelBaseUrl()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O cadastro no Tecnocel não está configurado (TECNOCEL_URL e TECNOCEL_PROVISION_SECRET)." });
       const plan = await ensureTecnocelBasePlan();
 
@@ -67,6 +77,7 @@ export const masterPanelTecnocelStoresRouter = router({
         adminEmail: input.adminEmail,
         apiKey: created.apiKey,
         operator: `master.${ctx.platformAdmin.id}`,
+        ...(input.allowSharedEmail ? { allowSharedEmail: true } : {}),
       });
       await recordPlatformAuditLog({
         actorAdminId: ctx.platformAdmin.id,
@@ -74,14 +85,14 @@ export const masterPanelTecnocelStoresRouter = router({
         action: "tecnocel.store_created",
         entityType: "restaurant",
         entityId: created.restaurantId,
-        after: { name: input.storeName, planKey: plan.key, monthlyPriceCents: input.monthlyPriceCents, provisioned: result.ok, ...(result.ok ? { storeId: result.storeId } : { failure: result.kind }) },
+        after: { name: input.storeName, planKey: plan.key, monthlyPriceCents: input.monthlyPriceCents, provisioned: result.ok, sharedEmail: Boolean(input.allowSharedEmail), ...(result.ok ? { storeId: result.storeId } : { failure: result.kind }) },
         ip: ctx.req.ip,
       });
       if (!result.ok) return { restaurantId: created.restaurantId, provisioned: false as const, message: result.message, temporaryPassword: null };
       return { restaurantId: created.restaurantId, provisioned: true as const, message: null, temporaryPassword: result.temporaryPassword };
     }),
 
-  resend: ownerProcedure.input(z.object({ restaurantId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+  resend: ownerProcedure.input(z.object({ restaurantId: z.number().int().positive(), allowSharedEmail: z.boolean().optional() })).mutation(async ({ input, ctx }) => {
     const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
     if (restaurant.systemKey !== "tecnocel") throw new TRPCError({ code: "BAD_REQUEST", message: "Reenviar cadastro vale só para lojas do Tecnocel." });
     if (!restaurant.contactName || !restaurant.contactEmail) {
@@ -95,6 +106,7 @@ export const masterPanelTecnocelStoresRouter = router({
       adminEmail: restaurant.contactEmail.toLowerCase(),
       apiKey,
       operator: `master.${ctx.platformAdmin.id}`,
+      ...(input.allowSharedEmail ? { allowSharedEmail: true } : {}),
     });
     await recordPlatformAuditLog({
       actorAdminId: ctx.platformAdmin.id,
@@ -102,11 +114,31 @@ export const masterPanelTecnocelStoresRouter = router({
       action: "tecnocel.store_resent",
       entityType: "restaurant",
       entityId: restaurant.id,
-      after: result.ok ? { provisioned: true, created: result.created, newPassword: result.temporaryPassword !== null } : { provisioned: false, failure: result.kind },
+      after: { sharedEmail: Boolean(input.allowSharedEmail), ...(result.ok ? { provisioned: true, created: result.created, newPassword: result.temporaryPassword !== null } : { provisioned: false, failure: result.kind }) },
       ip: ctx.req.ip,
     });
     failIfNotOk(result);
     await setRestaurantApiKey(restaurant.id, apiKey);
     return { created: result.created, temporaryPassword: result.temporaryPassword };
   }),
+
+  /** Dono com mais de uma loja (2026-12-22): sem esta liberação o Tecnocel recusa o e-mail já usado em outra loja. */
+  releaseEmail: ownerProcedure
+    .input(z.object({ restaurantId: z.number().int().positive(), email: z.string().trim().toLowerCase().email().max(254) }))
+    .mutation(async ({ input, ctx }) => {
+      const restaurant = await assertRestaurantAccess(ctx.platformAdmin, input.restaurantId);
+      if (restaurant.systemKey !== "tecnocel") throw new TRPCError({ code: "BAD_REQUEST", message: "A liberação de e-mail vale só para lojas do Tecnocel." });
+      const result = await releaseTecnocelEmail({ clientId: restaurant.id, email: input.email, operator: `master.${ctx.platformAdmin.id}` });
+      await recordPlatformAuditLog({
+        actorAdminId: ctx.platformAdmin.id,
+        actorLabel: ctx.platformAdmin.email,
+        action: "tecnocel.email_released",
+        entityType: "restaurant",
+        entityId: restaurant.id,
+        after: { email: input.email, released: result.ok },
+        ip: ctx.req.ip,
+      });
+      if (!result.ok) throw new TRPCError({ code: "PRECONDITION_FAILED", message: result.message });
+      return { email: input.email };
+    }),
 });

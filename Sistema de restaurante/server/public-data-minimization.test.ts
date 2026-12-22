@@ -4,7 +4,7 @@ import type { TrpcContext } from "./_core/context";
 /**
  * Auditoria de segurança 2026-10-10: rotas PÚBLICAS devolvem o mínimo.
  *  - catalog.settings não entrega pixKey/pixQrCodeUrl (chave Pix pode ser CPF/celular do dono);
- *  - customer.lookupByPhone entrega nome + último endereço (reaberto por decisão do dono em 2026-10-15; nunca o histórico completo);
+ *  - customer.lookupByPhone (nome + último endereço de quem tivesse o telefone digitado) deixou de existir em 2026-12-22: o checkout lê do próprio aparelho;
  *  - customer.saveProfile público (devolvia o cadastro completo e não tinha uso) deixou de existir;
  *  - a versão completa existe só pra equipe logada (admin.lookupCustomerByPhone).
  */
@@ -50,34 +50,11 @@ describe("catalog.settings (pública) não expõe a chave Pix", () => {
   });
 });
 
-describe("customer.lookupByPhone (pública) devolve o mínimo", () => {
-  // Decisão do dono (2026-10-15): o checkout preenche nome e último endereço
-  // pelo telefone, então a consulta voltou a devolvê-los — mas só isso.
-  it("devolve nome e o último endereço para preencher o checkout — sem id, telefone nem histórico", async () => {
-    mocks.getCustomerByPhone.mockResolvedValue({ ...fullCustomer, addresses: [...fullCustomer.addresses, { id: 2, street: "Rua Antiga", number: "5", neighborhood: "Baixio", city: "Croatá", state: "CE", postalCode: null, complement: null, reference: null }] });
-    const result = await appRouter.createCaller(publicContext).customer.lookupByPhone({ phone: "85999991234" });
-    expect(result).toEqual({
-      firstName: "Maria",
-      name: "Maria Aparecida da Silva",
-      address: { postalCode: "62390000", street: "Rua das Flores", number: "100", complement: "", neighborhood: "Centro", city: "Croatá", state: "CE", reference: "Casa azul" },
-    });
-    const serialized = JSON.stringify(result);
-    for (const leaked of ["Rua Antiga", "85999991234", "phoneVerifiedAt", "\"id\""]) expect(serialized).not.toContain(leaked);
-  });
-
-  it("cliente sem endereço salvo devolve só o nome", async () => {
-    mocks.getCustomerByPhone.mockResolvedValue({ ...fullCustomer, addresses: [] });
-    expect(await appRouter.createCaller(publicContext).customer.lookupByPhone({ phone: "85999991234" })).toEqual({ firstName: "Maria", name: "Maria Aparecida da Silva", address: undefined });
-  });
-
-  it("telefone sem cadastro continua devolvendo undefined", async () => {
-    mocks.getCustomerByPhone.mockResolvedValue(undefined);
-    expect(await appRouter.createCaller(publicContext).customer.lookupByPhone({ phone: "85999990000" })).toBeUndefined();
-  });
-
-  it("o saveProfile público não existe mais", () => {
+describe("cadastro de cliente não tem rota pública", () => {
+  it("não há consulta nem gravação pública de cadastro", () => {
     expect(Object.keys(appRouter._def.procedures)).not.toContain("customer.saveProfile");
-    expect(Object.keys(appRouter._def.procedures)).toContain("customer.lookupByPhone");
+    expect(Object.keys(appRouter._def.procedures)).not.toContain("customer.lookupByPhone");
+    expect(Object.keys(appRouter._def.procedures)).toContain("admin.lookupCustomerByPhone");
   });
 });
 

@@ -74,14 +74,13 @@ export const restaurantProcedure = t.procedure.use(
 );
 
 /**
- * Com PLATFORM_REQUIRE_2FA=true, conta SEM a verificação (pergunta + código de 4
- * dígitos) entra (pra poder cadastrar) mas não usa mais nada do painel até
+ * Com PLATFORM_REQUIRE_2FA=true, conta SEM o código do aplicativo cadastrado entra (pra poder cadastrar) mas não usa mais nada do painel até
  * cadastrar: barrado aqui no servidor, não só escondendo botão. Só
  * `platformSecurityProcedure` (tela Segurança) passa.
  */
-function assertSecurityRequirementMet(admin: { securityEnabled: boolean }) {
-  if (ENV.requirePlatform2fa && !admin.securityEnabled) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Cadastre a verificação de segurança (menu Segurança) para continuar usando o painel." });
+function assertSecurityRequirementMet(admin: { totpEnabled: boolean }) {
+  if (ENV.requirePlatform2fa && !admin.totpEnabled) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Cadastre o código do aplicativo (menu Segurança) para continuar usando o painel." });
   }
 }
 

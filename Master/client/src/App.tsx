@@ -51,7 +51,9 @@ export default function App() {
         ))}
 
         <Route path="/login" component={Login} />
+        {/* "/" segue valendo aqui, mas no domínio público ele leva ao site: o painel abre em /painel. */}
         <Route path="/" component={Dashboard} />
+        <Route path="/painel" component={Dashboard} />
         <Route path="/restaurantes" component={RestaurantList} />
         <Route path="/restaurantes/:id" component={RestaurantDetail} />
         <Route path="/planos" component={Plans} />

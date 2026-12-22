@@ -72,3 +72,21 @@ export async function verifyPendingSecurityToken(token: string): Promise<Pending
     return null;
   }
 }
+
+export type TotpSetupPayload = { adminId: number; encryptedSecret: string; iat: number };
+
+/** Cadastro do aplicativo em andamento (10 min): leva o segredo JÁ CIFRADO e só vale para a própria conta. Tem `purpose`, então não serve de sessão. */
+export async function signTotpSetupToken(adminId: number, encryptedSecret: string): Promise<string> {
+  return new SignJWT({ purpose: "totp-setup", adminId, encryptedSecret }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setIssuedAt().setExpirationTime("10m").sign(getSecret());
+}
+
+export async function verifyTotpSetupToken(token: string): Promise<TotpSetupPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] });
+    const { purpose, adminId, encryptedSecret, iat } = payload as Record<string, unknown>;
+    if (purpose !== "totp-setup" || typeof adminId !== "number" || typeof encryptedSecret !== "string" || typeof iat !== "number") return null;
+    return { adminId, encryptedSecret, iat };
+  } catch {
+    return null;
+  }
+}

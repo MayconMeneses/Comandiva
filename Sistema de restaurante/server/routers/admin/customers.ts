@@ -8,8 +8,8 @@ import { restaurantProcedure, restaurantProcedureFor, router } from "../../_core
 
 export const adminCustomersRouter = router({
   // Pedido de balcão (equipe logada): preenche nome e endereço do cliente que
-  // já pediu antes. É a versão COMPLETA do que customer.lookupByPhone (público)
-  // devolve só como primeiro nome. restaurantProcedure (não ...For("customers"))
+  // já pediu antes. Não existe consulta pública
+  // equivalente (retirada em 2026-12-22). restaurantProcedure (não ...For("customers"))
   // porque o atendente do balcão precisa disso mesmo sem a permissão de ver a
   // lista de clientes — e só consulta um telefone por vez.
   lookupCustomerByPhone: restaurantProcedure.input(z.object({ phone: phoneSchema })).query(async ({ input }) => getCustomerByPhone(input.phone)),

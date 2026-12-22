@@ -20,7 +20,7 @@ export type SystemInfo = {
   clientLabel: string;
   clientsLabel: string;
   newClientLabel: string;
-  /** D-83: o segundo passo (pergunta + código) é obrigatório para abrir este sistema, mesmo sem PLATFORM_REQUIRE_2FA. */
+  /** D-83: o segundo passo (pergunta + código de 4 números ou código do aplicativo) é obrigatório para abrir este sistema, mesmo sem PLATFORM_REQUIRE_2FA. */
   requiresSecondStep: boolean;
   /** Criar cliente pelo painel. No Tecnocel (desde a fase 3) o cadastro chama a instância (masterPanel/tecnocelStores). */
   canCreateClients: boolean;
@@ -78,4 +78,9 @@ export function systemsOf(admin: { role: "owner" | "member"; systems?: SystemKey
 export function serializeSystemAccess(list: readonly SystemKey[] | null | undefined): string {
   const unique = SYSTEM_KEYS.filter(key => list?.includes(key));
   return JSON.stringify(unique);
+}
+
+/** A conta tem algum segundo passo no login: pergunta + código de 4 números, código do aplicativo, ou os dois. */
+export function hasSecondStep(admin: { securityEnabled?: boolean; totpEnabled?: boolean } | null | undefined): boolean {
+  return Boolean(admin?.securityEnabled || admin?.totpEnabled);
 }

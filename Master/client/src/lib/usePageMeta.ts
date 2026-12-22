@@ -28,7 +28,7 @@ function upsertEl<T extends HTMLElement>(selector: string, build: () => T): T {
  * crawler sem JS, ver server/_core/vite.ts), então criar tags novas em vez
  * de reaproveitar deixava DUAS tags og:title/og:description coexistindo, e
  * o crawler pega a primeira que encontra (a estática, errada). Reverte pro
- * valor anterior (estático) ao desmontar, mesmo padrão do useNoIndex.ts.
+ * valor anterior (estático) ao desmontar, mesmo padrão do usePanelHead.ts.
  */
 export function usePageMeta({ title, description, path }: PageMeta) {
   useEffect(() => {
