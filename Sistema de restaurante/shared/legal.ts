@@ -7,7 +7,7 @@
  * texto mude depois (mesmo raciocínio de snapshot já usado pro preço do
  * pedido em shared/orderDomain.ts).
  */
-export const CURRENT_TERMS_VERSION = "2026-10-07";
+export const CURRENT_TERMS_VERSION = "2026-12-22";
 
 /**
  * Prazo de retenção de dados pessoais de pedido (LGPD, art. 15/16) antes de
