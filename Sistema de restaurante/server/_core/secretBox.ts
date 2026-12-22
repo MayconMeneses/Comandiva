@@ -42,7 +42,7 @@ export function createSecretBox(secret: string) {
       if (!isEncryptedSecret(stored)) return stored;
       const raw = Buffer.from(stored.slice(PREFIX.length), "base64");
       if (raw.length < IV_BYTES + TAG_BYTES) throw new Error("Segredo criptografado inválido.");
-      const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, IV_BYTES));
+      const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, IV_BYTES), { authTagLength: TAG_BYTES });
       decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
       try {
         return Buffer.concat([decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString("utf8");

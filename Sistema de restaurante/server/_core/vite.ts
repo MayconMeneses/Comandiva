@@ -4,7 +4,14 @@ import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import { isKnownClientPath } from "../../shared/clientRoutes";
 import viteConfig from "../../vite.config";
+
+// Endereço que não é tela do app recebe a mesma página (o React mostra o "não
+// encontrada"), mas com 404: buscadores e scanners deixam de vê-lo como válido.
+export function statusForPage(originalUrl: string): 200 | 404 {
+  return isKnownClientPath(originalUrl.split("?")[0]) ? 200 : 404;
+}
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -39,7 +46,7 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx?v=${nanoid()}"`
       );
       const page = await vite.transformIndexHtml(url, template);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+      res.status(statusForPage(url)).set({ "Content-Type": "text/html" }).end(page);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
@@ -65,7 +72,7 @@ export function serveStatic(app: Express) {
   app.use(express.static(distPath));
 
   // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  app.use("*", (req, res) => {
+    res.status(statusForPage(req.originalUrl)).sendFile(path.resolve(distPath, "index.html"));
   });
 }

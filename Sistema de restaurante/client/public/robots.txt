@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /painel-pedidos
 
-Sitemap: /sitemap.xml
+Sitemap: https://comandiva.mmsystem.tech/sitemap.xml
