@@ -88,8 +88,8 @@ export default function RestaurantDetail() {
 
   return (
     <PanelLayout>
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 break-words">
           <h1 className="text-xl font-bold text-ink">{restaurant.name}</h1>
           <p className="text-sm text-ink-soft">{restaurant.contactEmail ?? "sem e-mail de contato"}</p>
         </div>

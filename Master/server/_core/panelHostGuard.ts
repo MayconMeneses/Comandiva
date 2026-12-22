@@ -17,7 +17,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 const NOINDEX = "noindex, nofollow";
 
 /** Rotas da SPA do painel (client/src/App.tsx) — fora /comercial. */
-const PANEL_SPA_ROUTE = /^\/(login|restaurantes(\/[^/]+)?|planos|auditoria|equipe|manutencao|saude|aparencia|seguranca|sistemas)?$/;
+const PANEL_SPA_ROUTE = /^\/(login|painel|restaurantes(\/[^/]+)?|planos|auditoria|equipe|manutencao|saude|aparencia|seguranca|sistemas)?$/;
 
 /** Prefixos que seguem públicos no host público (e válidos no host do painel). */
 const PUBLIC_PREFIXES = ["/comercial", "/assets", "/api/webhooks/", "/api/track"];
@@ -82,6 +82,7 @@ export function createPanelHostGuard(panelHostRaw: string): RequestHandler {
       const known =
         PANEL_SPA_ROUTE.test(p) ||
         PUBLIC_EXACT.has(p) ||
+        p === "/painel.webmanifest" ||
         p === "/version" ||
         p.startsWith("/api/") ||
         PUBLIC_PREFIXES.some(x => hasPrefix(p, x)) ||

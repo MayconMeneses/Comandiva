@@ -2,12 +2,12 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { usePlatformAuth } from "@/hooks/usePlatformAuth";
 import { trpc } from "@/lib/trpc";
-import { useNoIndex } from "@/lib/useNoIndex";
+import { usePanelHead } from "@/lib/usePanelHead";
 import { FormEvent, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 
 export default function Login() {
-  useNoIndex();
+  usePanelHead();
   const { admin, loading } = usePlatformAuth();
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
@@ -24,7 +24,7 @@ export default function Login() {
   const [asks, setAsks] = useState({ questions: false, app: false });
 
   useEffect(() => {
-    if (!loading && admin) setLocation(admin.mustSetupSecurity ? "/seguranca" : "/");
+    if (!loading && admin) setLocation(admin.mustSetupSecurity ? "/seguranca" : "/painel");
   }, [loading, admin, setLocation]);
 
   const login = trpc.masterPanel.auth.login.useMutation({
@@ -35,14 +35,14 @@ export default function Login() {
         return;
       }
       await utils.masterPanel.auth.me.invalidate();
-      setLocation("/");
+      setLocation("/painel");
     },
   });
 
   const verifySecurity = trpc.masterPanel.auth.verifySecurity.useMutation({
     onSuccess: async () => {
       await utils.masterPanel.auth.me.invalidate();
-      setLocation("/");
+      setLocation("/painel");
     },
   });
 

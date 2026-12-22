@@ -35,7 +35,7 @@ describe("panelHostGuard com PANEL_HOST definida", () => {
   afterAll(() => new Promise<void>(r => s.server.close(() => r())));
   const PUB = "mmsystem.tech";
 
-  it.each(["/login", "/admin", "/master", "/restaurantes", "/restaurantes/3", "/planos", "/version", "/qualquer-coisa"])(
+  it.each(["/login", "/painel", "/painel.webmanifest", "/admin", "/master", "/restaurantes", "/restaurantes/3", "/planos", "/version", "/qualquer-coisa"])(
     "host público: %s responde 404 real",
     async p => {
       const r = await s.call(p, PUB);
@@ -70,6 +70,8 @@ describe("panelHostGuard com PANEL_HOST definida", () => {
     expect(login.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect((await s.call("/api/trpc/masterPanel.auth.login", H, "POST")).status).toBe(200);
     expect((await s.call("/version", H)).status).toBe(200);
+    expect((await s.call("/painel", H)).status).toBe(200);
+    expect((await s.call("/painel.webmanifest", H)).status).toBe(200);
     const nf = await s.call("/nao-existe", H);
     expect(nf.status).toBe(404);
     expect(nf.headers.get("x-robots-tag")).toBe("noindex, nofollow");
