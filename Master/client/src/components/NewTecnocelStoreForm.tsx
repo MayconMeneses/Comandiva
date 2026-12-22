@@ -1,3 +1,4 @@
+import { SharedEmailCheckbox } from "@/components/TecnocelReleaseEmail";
 import { TemporaryPasswordBox } from "@/components/TecnocelResend";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -17,6 +18,7 @@ export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [allowSharedEmail, setAllowSharedEmail] = useState(false);
   const create = trpc.masterPanel.tecnocelStores.create.useMutation({
     onSuccess: () => { void utils.masterPanel.restaurants.list.invalidate(); },
   });
@@ -55,6 +57,7 @@ export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
         <Field label="E-mail de login do administrador *"><Input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="admin@loja.com" /></Field>
         <Field label="Telefone de contato"><Input value={contactPhone} onChange={event => setContactPhone(event.target.value)} placeholder="(85) 90000-0000" /></Field>
       </div>
+      <SharedEmailCheckbox checked={allowSharedEmail} onChange={setAllowSharedEmail} />
       <p className="mt-2 text-xs text-ink-soft">A loja começa com 7 dias grátis e depois paga este valor por mês. Com 0,00 ela fica sem cobrança e não é bloqueada. Dá para mudar o valor depois, no detalhe da loja.</p>
       {priceInvalid ? <p className="mt-2 text-xs text-red-700">Informe o valor, como 129,90 (ou 0,00 para não cobrar).</p> : null}
       {create.error ? <p className="mt-3 text-xs text-red-700">{create.error.message}</p> : null}
@@ -65,6 +68,7 @@ export function NewTecnocelStoreForm({ onClose }: { onClose: () => void }) {
           onClick={() => create.mutate({
             storeName: storeName.trim(), monthlyPriceCents: priceCents ?? 0, adminName: adminName.trim(),
             adminEmail: adminEmail.trim(), contactPhone: contactPhone.trim() || undefined,
+            allowSharedEmail: allowSharedEmail || undefined,
           })}
         >
           {create.isPending ? "Criando…" : "Criar loja"}

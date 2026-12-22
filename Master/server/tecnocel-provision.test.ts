@@ -180,3 +180,38 @@ describe("painel: cadastro e reenvio da loja", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("mesmo e-mail em mais de uma loja: só quando o Master libera", () => {
+  const novo = { storeName: "Loja Dois", monthlyPriceCents: 12990, adminName: "Dona", adminEmail: "dona@loja.test" };
+  const corpo = () => JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string) as Record<string, unknown>;
+
+  it("sem marcar, o pedido não libera nada; marcado por owner, libera no cadastro e no reenvio", async () => {
+    fetchMock.mockImplementation(async () => resposta(201, { storeId: 7, temporaryPassword: "SenhaTemporaria1" }));
+    await masterPanelTecnocelStoresRouter.createCaller(OWNER).create(novo);
+    expect(corpo()).not.toHaveProperty("allowSharedEmail");
+    fetchMock.mockClear();
+    await masterPanelTecnocelStoresRouter.createCaller(OWNER).create({ ...novo, allowSharedEmail: true });
+    expect(corpo()).toMatchObject({ allowSharedEmail: true });
+    fetchMock.mockClear();
+    await masterPanelTecnocelStoresRouter.createCaller(OWNER).resend({ restaurantId: 40, allowSharedEmail: true });
+    expect(corpo()).toMatchObject({ allowSharedEmail: true });
+  });
+
+  it("libera para uma loja que já existe, assinado, e registra na auditoria", async () => {
+    fetchMock.mockResolvedValue(resposta(200, { released: true }));
+    await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER).releaseEmail({ restaurantId: 40, email: " Dono@Loja.test " })).resolves.toEqual({ email: "dono@loja.test" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://lojas.exemplo.test/platform/stores/release-email");
+    expect(corpo()).toEqual({ action: "release-email", clientId: 40, email: "dono@loja.test", operator: "master.1" });
+    expect(mocks.recordPlatformAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: "tecnocel.email_released" }));
+  });
+
+  it("recusa do Tecnocel vira erro; membro não libera nem no cadastro", async () => {
+    fetchMock.mockResolvedValue(resposta(404));
+    await expect(masterPanelTecnocelStoresRouter.createCaller(OWNER).releaseEmail({ restaurantId: 40, email: "a@b.test" })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    fetchMock.mockClear();
+    await expect(masterPanelTecnocelStoresRouter.createCaller(MEMBRO_TECNOCEL).releaseEmail({ restaurantId: 40, email: "a@b.test" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(masterPanelTecnocelStoresRouter.createCaller(MEMBRO_TECNOCEL).create({ ...novo, allowSharedEmail: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.createRestaurantWithSubscription).not.toHaveBeenCalled();
+  });
+});
