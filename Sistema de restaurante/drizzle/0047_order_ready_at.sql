@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `readyAt` bigint unsigned;

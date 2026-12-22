@@ -251,7 +251,8 @@ describe("admin.updateOrderStatus — transação", () => {
     const caller = adminOrdersRouter.createCaller(adminContext);
     await caller.updateOrderStatus({ orderId: 10, status: "ACCEPTED", deviceId: "device-abc123" });
     const historyInsert = stub.calls.find(call => call.table === orderStatusHistory);
-    expect((historyInsert?.payload as { deviceId?: string }).deviceId).toBe("device-abc123");
+    // O aceite grava dois passos (ACCEPTED e PREPARING): os dois levam o aparelho.
+    expect((historyInsert?.payload as Array<{ deviceId?: string }>).map(entry => entry.deviceId)).toEqual(["device-abc123", "device-abc123"]);
 
     vi.clearAllMocks();
     const stub2 = makeFakeDb({ currentOrder: BASE_ORDER });
@@ -259,7 +260,7 @@ describe("admin.updateOrderStatus — transação", () => {
     mocks.getOrderWithDetails.mockResolvedValue({ ...BASE_ORDER, status: "ACCEPTED" });
     await caller.updateOrderStatus({ orderId: 10, status: "ACCEPTED" });
     const historyInsert2 = stub2.calls.find(call => call.table === orderStatusHistory);
-    expect((historyInsert2?.payload as { deviceId?: string | null }).deviceId).toBeNull();
+    expect((historyInsert2?.payload as Array<{ deviceId?: string | null }>).map(entry => entry.deviceId)).toEqual([null, null]);
   });
 });
 

@@ -78,6 +78,8 @@ Também encontrado: `pnpm run seed` não lê o `.env` sozinho e falha com "Banco
 - Som e destaque para pedido novo; aviso visível de cancelamento.
 
 **Etapa 2: tela de cozinha de verdade**
+Grade para TV, estado "Pronto" próprio e desfazer já foram implementados; ver [kitchen-tv-auditoria-fase0.md](kitchen-tv-auditoria-fase0.md).
+
 - Grade de cartões grandes para tablet ou TV, com a tela sempre ligada.
 - Marcar item por item como pronto.
 - Estado "Pronto" próprio, separado de "Saiu para entrega".

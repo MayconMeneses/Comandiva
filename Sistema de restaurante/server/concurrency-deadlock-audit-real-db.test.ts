@@ -131,7 +131,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Fase 6 — auditoria de deadlock: cl
     expect(statusResult.status).toBe("fulfilled");
 
     const [finalOrder] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    expect(finalOrder?.status).toBe("ACCEPTED");
+    expect(finalOrder?.status).toBe("PREPARING"); // aceitar já põe em produção
     expect(finalOrder?.paymentStatus).toBe("PAID");
   });
 

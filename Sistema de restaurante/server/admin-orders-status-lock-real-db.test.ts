@@ -95,14 +95,14 @@ describe.skipIf(!process.env.DATABASE_URL)("admin.updateOrderStatus — trava de
     const rejectedReason = (rejected[0] as PromiseRejectedResult).reason as { code?: string };
     expect(rejectedReason.code).toBe("CONFLICT");
 
-    // O pedido ficou ACCEPTED (a transição aconteceu exatamente uma vez, não
+    // O pedido foi aceito (a transição aconteceu exatamente uma vez, não
     // zero nem duas) e só existe UM registro de ACCEPTED no histórico — se o
     // lock não estivesse fechando a corrida, seria possível (embora raro)
     // ambas escreverem e duplicar o histórico.
     const db = await getDb();
     if (!db) throw new Error("getDb() retornou null inesperadamente.");
     const [finalOrder] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    expect(finalOrder?.status).toBe("ACCEPTED");
+    expect(finalOrder?.status).toBe("PREPARING"); // aceitar já põe em produção
     const acceptedHistory = (await db.select().from(orderStatusHistory).where(eq(orderStatusHistory.orderId, orderId))).filter(entry => entry.status === "ACCEPTED");
     expect(acceptedHistory).toHaveLength(1);
   });
@@ -128,7 +128,7 @@ describe.skipIf(!process.env.DATABASE_URL)("admin.updateOrderStatus — trava de
     const db = await getDb();
     if (!db) throw new Error("getDb() retornou null inesperadamente.");
     const [finalOrder] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    expect(finalOrder?.status).toBe("ACCEPTED");
+    expect(finalOrder?.status).toBe("PREPARING"); // aceitar já põe em produção
     const acceptedHistory = (await db.select().from(orderStatusHistory).where(eq(orderStatusHistory.orderId, orderId))).filter(entry => entry.status === "ACCEPTED");
     expect(acceptedHistory).toHaveLength(1);
     // O deviceId gravado é de UM dos 5 dispositivos (o que de fato venceu a
@@ -160,6 +160,6 @@ describe.skipIf(!process.env.DATABASE_URL)("admin.updateOrderStatus — trava de
     // O resultado final é SEMPRE um dos dois estados válidos, nunca algo
     // inconsistente (ex.: os dois updates aplicados fora de ordem deixando
     // paymentStatus/timestamps de um pisando no do outro).
-    expect(["ACCEPTED", "CANCELLED"]).toContain(finalOrder?.status);
+    expect(["PREPARING", "CANCELLED"]).toContain(finalOrder?.status);
   });
 });

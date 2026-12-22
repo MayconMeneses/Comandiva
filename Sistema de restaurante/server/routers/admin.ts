@@ -11,6 +11,7 @@ import { adminDeliveryRoutesRouter } from "./admin/deliveryRoutes";
 import { adminEventsRouter } from "./admin/events";
 import { adminFaqRouter } from "./admin/faq";
 import { adminLicenseRouter } from "./admin/license";
+import { adminKitchenRouter } from "./admin/kitchen";
 import { adminOperationsRouter } from "./admin/operations";
 import { adminOrdersRouter } from "./admin/orders";
 import { adminPaymentGatewaysRouter } from "./admin/paymentGateways";
@@ -24,6 +25,7 @@ export const adminRouter = mergeRouters(
   adminBillingRouter,
   adminOrdersRouter,
   adminOperationsRouter,
+  adminKitchenRouter,
   adminCatalogRouter,
   adminPromotionsRouter,
   adminReportsRouter,

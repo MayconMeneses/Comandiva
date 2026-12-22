@@ -47,9 +47,11 @@ export function subscribeToSound(listener: () => void) {
     if (getSoundStatus() === "blocked") void unlock();
   };
   window.addEventListener("pointerdown", onGesture);
+  window.addEventListener("keydown", onGesture); // na TV só existe o teclado numérico
   return () => {
     listeners.delete(listener);
     window.removeEventListener("pointerdown", onGesture);
+    window.removeEventListener("keydown", onGesture);
   };
 }
 
@@ -79,6 +81,11 @@ function playTones(tones: Array<{ frequency: number; at: number; duration: numbe
 
 export function playNewOrderSound() {
   playTones([{ frequency: 880, at: 0, duration: 0.25 }, { frequency: 1320, at: 0.2, duration: 0.4 }]);
+}
+
+/** Campainha de balcão: a cozinha terminou um pedido. */
+export function playReadySound() {
+  playTones([0, 0.35, 0.7].map(at => ({ frequency: 1568, at, duration: 0.3 })));
 }
 
 export function playCancelledSound() {

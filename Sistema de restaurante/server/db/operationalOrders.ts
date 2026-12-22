@@ -27,6 +27,7 @@ const operationalColumns = {
   createdAt: orders.createdAt,
   acceptedAt: orders.acceptedAt,
   preparingAt: orders.preparingAt,
+  readyAt: orders.readyAt,
   tableLabel: restaurantTables.label,
 };
 

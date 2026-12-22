@@ -505,6 +505,9 @@ export const orders = mysqlTable(
     // Marca a entrada em PREPARING — dá ao card seu próprio cronômetro de
     // produção (20/40min), separado do tempo entre aceite e início do preparo.
     preparingAt: bigint("preparingAt", { mode: "number", unsigned: true }),
+    // Quando a cozinha terminou. Na entrega é o único sinal de "pronto": o
+    // status segue PREPARING até o entregador sair (server/routers/admin/kitchen.ts).
+    readyAt: bigint("readyAt", { mode: "number", unsigned: true }),
     completedAt: bigint("completedAt", { mode: "number", unsigned: true }),
     cancelledAt: bigint("cancelledAt", { mode: "number", unsigned: true }),
     createdAt: bigint("createdAt", { mode: "number", unsigned: true }).notNull(),

@@ -29,7 +29,7 @@ function colorFor(elapsedMinutes: number, orangeAtMinutes: number, redAtMinutes:
  * que o atraso realmente aparece pro cliente), cada etapa com seu próprio
  * limite, em vez de uma barra única para o pedido inteiro.
  */
-export function PrepTimeProgress({ since, size = "md", label = "Preparo", orangeAtMinutes = 20, redAtMinutes = 40 }: { since: number; size?: "sm" | "md"; label?: string; orangeAtMinutes?: number; redAtMinutes?: number }) {
+export function PrepTimeProgress({ since, size = "md", label = "Preparo", orangeAtMinutes = 20, redAtMinutes = 40 }: { since: number; size?: "sm" | "md" | "lg"; label?: string; orangeAtMinutes?: number; redAtMinutes?: number }) {
   useTicker(15000);
   const elapsedMinutes = (Date.now() - since) / 60000;
   const percent = Math.min(100, Math.round((elapsedMinutes / redAtMinutes) * 100));
@@ -38,11 +38,11 @@ export function PrepTimeProgress({ since, size = "md", label = "Preparo", orange
   const displayLabel = overdue ? `Atrasado · ${Math.round(elapsedMinutes)} min` : `${Math.round(elapsedMinutes)} min · ${percent}%`;
   return (
     <div className={size === "sm" ? "w-32" : "w-full"}>
-      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-[#8a7a6b]">
+      <div className={`flex items-center justify-between font-semibold ${size === "lg" ? "text-lg text-[#5d4f42]" : "text-[10px] uppercase tracking-wide text-[#8a7a6b]"}`}>
         <span>{label}</span>
         <span style={overdue ? { color } : undefined}>{displayLabel}</span>
       </div>
-      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#eee4d8]">
+      <div className={`mt-1 w-full overflow-hidden rounded-full bg-[#eee4d8] ${size === "lg" ? "h-2.5" : "h-1.5"}`}>
         <div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, backgroundColor: color }} />
       </div>
     </div>
