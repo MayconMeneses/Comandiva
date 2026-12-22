@@ -14,7 +14,7 @@ const GENERIC_CODE_ERROR = "Código inválido ou expirado. Peça um novo código
 export const dataRightsRouter = router({
   // Autoatendimento LGPD (ver client/src/pages/DataRights.tsx) — funciona pra
   // qualquer telefone, exista ou não como cliente (nunca revela isso aqui,
-  // mesmo raciocínio anti-enumeração de customer.ts::lookupByPhone). Duplo
+  // pra não permitir enumeração). Duplo
   // rate limit: por IP+telefone (repetir o mesmo número não é enumeração) e
   // por IP contra vários números diferentes (isso sim é).
   requestCode: publicProcedure.input(z.object({ phone: phoneSchema })).mutation(async ({ input, ctx }) => {

@@ -5,7 +5,6 @@ import { publicProcedure, router } from "./_core/trpc";
 import { getStaffPermissionsByUserId } from "./db/users";
 import { adminRouter } from "./routers/admin";
 import { catalogRouter } from "./routers/catalog";
-import { customerRouter } from "./routers/customer";
 import { dataRightsRouter } from "./routers/dataRights";
 import { orderRouter } from "./routers/order";
 import { endSupportSession, supportRouter } from "./routers/support";
@@ -48,7 +47,6 @@ export const appRouter = router({
     }),
   }),
   catalog: catalogRouter,
-  customer: customerRouter,
   dataRights: dataRightsRouter,
   order: orderRouter,
   table: tableRouter,

@@ -42,6 +42,7 @@ export default function PrivacyPolicy() {
               <li>Endereço de entrega, quando aplicável (rua, número, bairro, cidade, referência)</li>
               <li>Itens do pedido, observações e forma de pagamento escolhida</li>
               <li>Quando o pagamento é feito com cartão online, os dados do cartão são digitados diretamente na página segura da processadora de pagamento (ex.: Mercado Pago) — nosso site <strong>nunca recebe nem armazena</strong> o número do seu cartão</li>
+              <li>Seu nome, telefone e último endereço também ficam salvos no navegador do aparelho em que você fez o pedido, para preencher o próximo. Para apagá-los, limpe os dados deste site no navegador</li>
             </ul>
           </section>
 

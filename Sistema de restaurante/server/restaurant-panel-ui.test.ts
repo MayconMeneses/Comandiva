@@ -63,11 +63,12 @@ describe("operações do restaurante", () => {
   });
 
   it("identifica visualmente o cliente já localizado pelo telefone no checkout", () => {
-    // O lookup público devolve nome e último endereço (decisão do dono,
-    // 2026-10-15): o checkout cumprimenta, preenche o nome e pergunta se a
-    // entrega é no mesmo endereço.
+    // Nome e último endereço vêm só do próprio aparelho (decisão do dono,
+    // 2026-12-22): o checkout cumprimenta, preenche o nome e pergunta se a
+    // entrega é no mesmo endereço, sem consultar o servidor pelo telefone.
     expect(checkoutSource).toContain("Que bom te ver de novo");
     expect(checkoutSource).toContain("Entregar no mesmo endereço de antes?");
-    expect(checkoutSource).toContain("lookup.data");
+    expect(checkoutSource).toContain("loadSavedCustomer(normalizedPhone)");
+    expect(checkoutSource).not.toContain("lookupByPhone");
   });
 });
