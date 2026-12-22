@@ -26,7 +26,10 @@ const mocks = vi.hoisted(() => ({
   getDashboardMetrics: vi.fn(),
   getRevenueTrend: vi.fn(),
   getStoreSettings: vi.fn(),
+  getLicenseSnapshot: vi.fn(),
 }));
+
+vi.mock("./_core/license", async importOriginal => ({ ...(await importOriginal<typeof import("./_core/license")>()), getLicenseSnapshot: mocks.getLicenseSnapshot }));
 
 vi.mock("./db", () => ({
   getDb: mocks.getDb,
@@ -105,6 +108,7 @@ describe("admin.updateOrderStatus — transação", () => {
   const printQueueOriginal = ENV.printQueueEnabled;
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getLicenseSnapshot.mockResolvedValue({ features: ["kitchen"], kitchenTv: { allowed: true, mode: "BOTH" } });
     ENV.printQueueEnabled = true; // os testes desta describe cobrem a fila ligada
   });
   afterEach(() => { ENV.printQueueEnabled = printQueueOriginal; });
@@ -123,6 +127,17 @@ describe("admin.updateOrderStatus — transação", () => {
       { kind: "insert", table: orderStatusHistory },
     ]);
     expect(mocks.getOrderWithDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it("modalidade só TV: aceitar o pedido NÃO grava print_jobs", async () => {
+    mocks.getLicenseSnapshot.mockResolvedValue({ features: ["kitchen"], kitchenTv: { allowed: true, mode: "TV" } });
+    const stub = makeFakeDb({ currentOrder: BASE_ORDER });
+    mocks.getDb.mockResolvedValue(stub.db);
+    mocks.getOrderWithDetails.mockResolvedValue({ ...BASE_ORDER, status: "ACCEPTED" });
+
+    await adminOrdersRouter.createCaller(adminContext).updateOrderStatus({ orderId: 10, status: "ACCEPTED" });
+
+    expect(stub.calls.map(call => call.table)).toEqual([orders, orderStatusHistory]);
   });
 
   it("caminho feliz: grava orders + order_status_history na mesma transação, sem quebrar nada", async () => {

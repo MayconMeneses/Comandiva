@@ -1,5 +1,5 @@
 import { and, desc, eq, lt, notInArray, sql } from "drizzle-orm";
-import { getDb } from "./client";
+import { getDb, type DbOrTx } from "./client";
 import { platformAuditLog, restaurants } from "../../drizzle/schema";
 
 export async function recordPlatformAuditLog(input: {
@@ -11,8 +11,8 @@ export async function recordPlatformAuditLog(input: {
   before?: unknown;
   after?: unknown;
   ip?: string;
-}) {
-  const db = await getDb();
+}, /** Transação do chamador: o registro só fica se a mudança também ficar. */ conn?: DbOrTx) {
+  const db = conn ?? await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   await db.insert(platformAuditLog).values({
     actorAdminId: input.actorAdminId ?? null,

@@ -12,6 +12,7 @@ import { masterPanelMaintenanceRouter } from "./maintenance";
 import { masterPanelSettingsRouter } from "./settings";
 import { masterPanelHealthRouter } from "./health";
 import { masterPanelTecnocelStoresRouter } from "./tecnocelStores";
+import { masterPanelKitchenTvRouter } from "./kitchenTv";
 
 export const masterPanelRouter = router({
   auth: masterPanelAuthRouter,
@@ -27,4 +28,5 @@ export const masterPanelRouter = router({
   settings: masterPanelSettingsRouter,
   health: masterPanelHealthRouter,
   tecnocelStores: masterPanelTecnocelStoresRouter,
+  kitchenTv: masterPanelKitchenTvRouter,
 });

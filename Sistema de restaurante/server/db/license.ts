@@ -55,6 +55,7 @@ export async function upsertLicenseCache(data: {
   syncedAt: number;
   scheduledPlanKey: string | null;
   scheduledPlanName: string | null;
+  kitchenTvJson: string | null;
 }) {
   const db = await getDb();
   if (!db) return;

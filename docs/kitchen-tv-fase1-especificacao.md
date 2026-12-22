@@ -1,11 +1,12 @@
 # Comandiva Kitchen TV: especificação técnica (Fase 1)
 
-22/12/2026. Base: [auditoria da Fase 0](kitchen-tv-auditoria-fase0.md). Este documento só define; nada daqui está programado.
+22/12/2026. Base: [auditoria da Fase 0](kitchen-tv-auditoria-fase0.md). A **entrega A está programada** (seção 11), sem publicar. O resto é só definição.
 
 ## 1. Regras de negócio
 
 - Cada restaurante tem uma modalidade: **só impressora**, **só TV** ou **as duas**. Quem define é o Master.
 - Vale igual para mesa, entrega e retirada.
+- **Decisão do dono (22/12/2026): a tela `/cozinha` continua no plano em todas as modalidades.** A autorização do Master libera os aparelhos de TV com credencial própria e as modalidades com TV.
 - Três conceitos separados:
 
 | Conceito | Onde fica | Regra |
@@ -17,11 +18,11 @@
 - **TV liberada** = assinatura em dia **e** autorizada **e** (plano elegível **ou** exceção registrada).
 - Sem TV liberada, a modalidade em vigor é "só impressora", qualquer que seja a escolhida. A escolha fica guardada e volta quando a liberação voltar.
 
-| Modalidade em vigor | Comprovante no aceite | Tela da cozinha |
-|---|---|---|
-| Só impressora | sim | não |
-| Só TV | não | sim |
-| As duas | sim | sim |
+| Modalidade em vigor | Comprovante no aceite | Aparelhos de TV | Tela `/cozinha` com login |
+|---|---|---|---|
+| Só impressora | sim | não | sim, conforme o plano |
+| Só TV | não | sim | sim, conforme o plano |
+| As duas | sim | sim | sim, conforme o plano |
 
 A impressão do fechamento de conta e a reimpressão manual nunca mudam.
 
@@ -29,13 +30,14 @@ A impressão do fechamento de conta e a reimpressão manual nunca mudam.
 
 - No painel do atendente (`RestaurantOrders.tsx`), que abre o comprovante no aceite.
 - Na fila do servidor (`print_jobs`), quando `PRINT_QUEUE_ENABLED` estiver ligado.
-- Nos aceites feitos em `/admin/pedidos` e na Visão Geral, que **hoje não imprimem**. Em "só impressora", um pedido aceito por ali não chegaria à cozinha nem em papel nem na tela. A entrega A faz os três aceites se comportarem igual.
+- Nos aceites feitos em `/admin/pedidos` e na Visão Geral, que antes não imprimiam. Agora os três aceites se comportam igual (`useAcceptReceipt`).
+- Limite conhecido: um aceite que ficou pendente numa queda de internet e é reenviado pelo aviso "Tentar enviar agora", depois de recarregar a página, não imprime sozinho. Vale a reimpressão manual.
 
 ### Exceção do plano Entrada
 
 - Exige justificativa. Fica marcada como exceção, com autor e data.
-- Libera também o recurso `kitchen`, que dá o painel do atendente. Sem o painel, ninguém recebe o aviso de "pronto".
-- Não altera o plano. Revogar tira a TV e o painel.
+- Libera também o recurso `kitchen`, que dá o painel do atendente e a tela da cozinha. Sem o painel, ninguém recebe o aviso de "pronto".
+- Não altera o plano. Revogar tira os aparelhos, o painel e a tela.
 - **Valor negociado:** o Master hoje só aceita mensalidade própria para lojas do Tecnocel (`masterPanel/billing.ts`). Estender ao Comandiva mexe em cobrança no Mercado Pago e fica como entrega separada, com testes próprios.
 
 ## 2. Banco do Master
@@ -53,12 +55,12 @@ Tabela nova `restaurant_kitchen_settings`:
 | `updatedAt` | bigint | |
 
 - Restaurante sem linha = não autorizado, só impressora.
-- Histórico em `platform_audit_log`, com antes e depois. Ações: `kitchen_tv.authorized`, `.revoked`, `.exception_granted`, `.mode_changed`.
+- Histórico em `platform_audit_log`, com antes e depois. Ações: `kitchen_tv.authorized`, `.revoked`, `.exception_granted`, `.mode_changed`, `.updated`.
 - Migration só acrescenta. Voltar atrás é apagar a tabela.
 
 ## 3. Banco do restaurante
 
-Na cópia local da licença: `kitchenTvAllowed` (booleano) e `kitchenMode`. Ambos nulos até a primeira sincronização nova.
+Na cópia local da licença: `kitchenTvJson`, com `{ allowed, mode }`. Nulo enquanto o Master não informar.
 
 Para os aparelhos (Fase 4):
 
@@ -90,19 +92,21 @@ sequenceDiagram
   R->>M: sync.mySnapshot
   M-->>R: recursos + kitchenTv
   R->>R: guarda na licença local
-  T->>R: lê a fila (o servidor confere a licença)
+  T->>R: aparelho lê a fila (o servidor confere a autorização)
 ```
 
 - `sync.mySnapshot` ganha `kitchenTv: { allowed, mode }`. É um campo à parte, e não um recurso do catálogo: no catálogo, marcar o recurso no plano liberaria todos os clientes de uma vez.
-- **Versões misturadas:** restaurante antigo ignora o campo novo. Restaurante novo com Master antigo não recebe o campo e mantém o que faz hoje (cozinha pelo plano, comprovante no aceite).
+- **Versões misturadas:** restaurante antigo ignora o campo novo. Restaurante novo com Master antigo não recebe o campo e mantém o que faz hoje, com os aparelhos de TV fechados.
 - **Master fora do ar:** vale a última autorização conhecida.
 - Os três casos de "sem informação" hoje se confundem no código e precisam ser separados:
 
-| Situação | Tela da cozinha |
+| Situação | Aparelhos de TV |
 |---|---|
-| Master não configurado (desenvolvimento) | aberta |
-| Configurado, mas nunca sincronizou | fechada |
-| Sincronizou, mas sem o campo `kitchenTv` | como hoje |
+| Master não configurado (desenvolvimento) | liberados |
+| Configurado, mas nunca sincronizou | fechados |
+| Sincronizou, mas sem o campo `kitchenTv` | fechados |
+
+Nos três casos o comprovante sai no aceite, como hoje.
 
 - Prazo de uma revogação: na hora, se a sincronização imediata funcionar; senão, até 5 minutos.
 
@@ -116,23 +120,21 @@ Tudo em tRPC, nos padrões existentes.
 |---|---|
 | `kitchenTv.get` | plano, elegibilidade, autorização, modalidade, exceção |
 | `kitchenTv.update` | grava autorização, modalidade e justificativa numa transação, registra e pede sincronização |
-| `kitchenTv.list` | visão geral dos restaurantes |
 
 A auditoria grava na mesma transação do `update`; hoje `recordPlatformAuditLog` abre a própria conexão e precisa aceitar a transação. O pedido de sincronização sai só depois de gravar.
 
-`update` recusa: cliente de outro sistema, TV ou "as duas" sem autorização, plano não elegível sem exceção e exceção sem justificativa.
+`update` recusa: cliente de outro sistema, modalidade enviada sem autorização e plano não elegível sem justificativa (mínimo de 10 letras). A exceção é decidida pelo servidor: autorizar um plano sem cozinha já é uma exceção.
 
 **Restaurante**
 
 | Rota | Quem | Faz |
 |---|---|---|
-| `admin.operationalSnapshot` | equipe | já existe; continua sem a trava da TV, porque também atende o painel e o mapa de mesas |
-| `admin.kitchenQueue` | equipe | nova: só a fila e os cancelados, com a trava da TV e sem telefone |
-| `admin.markOrderReady`, `admin.undoOrderReady` | equipe | já existem; ganham a trava da TV |
+| `admin.operationalSnapshot`, `markOrderReady`, `undoOrderReady` | equipe | já existem e não mudam: seguem o recurso `kitchen` do plano |
+| `admin.kitchenTv` | equipe | feita: só a modalidade em vigor, para o comprovante no aceite |
 | `admin.kitchenDevices.list`, `.confirmCode`, `.rename`, `.revoke` | administrador | gestão dos aparelhos |
 | `kitchenDevice.requestCode`, `.pollCode` | público, com limite de tentativas | vinculação |
 | `kitchenDevice.refresh` | aparelho | troca a credencial |
-| `kitchenDevice.queue`, `.markReady`, `.undoReady` | aparelho | só a cozinha |
+| `kitchenDevice.queue`, `.markReady`, `.undoReady` | aparelho | só a cozinha, com a trava da autorização e sem telefone |
 
 As rotas de "pronto" do aparelho e da equipe chamam a mesma função. Regra não se duplica.
 
@@ -171,18 +173,16 @@ As rotas de "pronto" do aparelho e da equipe chamam a mesma função. Regra não
 
 ## 9. Quem já usa a cozinha hoje
 
-Hoje todo Profissional e Premium abre `/cozinha` sem autorização. Se a regra nova entrar sem cuidado, eles perdem a tela no dia da publicação.
+Nada muda para eles. A tela `/cozinha` segue no plano e o comprovante segue saindo no aceite, que é o que "só impressora" faz. Não é preciso autorizar ninguém em massa: todos começam em "só impressora", e o Master muda um por um.
 
-**Proposta:** a migration do Master cadastra os restaurantes atuais com plano elegível como **autorizados, com as duas modalidades**. Ninguém perde nada, e o que fazem hoje é exatamente isso. Clientes novos nascem só com impressora.
-
-Ordem de publicação: Master primeiro, restaurantes depois.
+Ordem de publicação: Master primeiro (migration `0019`), restaurantes depois (`0047` e `0048`). Em cada um, a migration roda antes do código novo.
 
 ## 10. Testes
 
 | Área | Casos |
 |---|---|
 | Liberação | três planos × autorizado ou não × exceção; assinatura vencida; revogação; troca de plano |
-| Bloqueio no servidor | URL direta e chamada direta à API sem autorização |
+| Bloqueio no servidor | aparelho sem autorização, por URL direta e por chamada direta à API; `/cozinha` continua aberta para a equipe em todas as modalidades |
 | Modalidades | três opções × mesa, entrega e retirada; conta da mesa sempre imprime |
 | Compatibilidade | Master novo com restaurante antigo e o contrário; Master fora do ar |
 | Aparelhos | código vencido, usado, errado; troca e reuso de credencial; revogação; reinício |
@@ -195,7 +195,7 @@ Aparelho real (TV, Stick, teclado) só conta como testado quando for testado de 
 
 | Entrega | Conteúdo | Fase do documento original |
 |---|---|---|
-| A | Master: autorização, exceção, modalidade e efeito no restaurante | 3 e parte da 5 |
+| A (feita) | Master: autorização, exceção e modalidade. No restaurante: liga ou desliga o comprovante nos três aceites | 3 e parte da 5 |
 | B | TV: páginas, controle remoto, sem conexão | 2 |
 | C | Aparelhos com código e credencial | 4 |
 | D | Teste em aparelho real e escolha do modelo | 6 e 7 |
@@ -203,12 +203,14 @@ Aparelho real (TV, Stick, teclado) só conta como testado quando for testado de 
 
 A entrega A vem antes da tela porque é ela que atende ao pedido de definir impressora e TV no Master.
 
-## 12. Decisões para o dono aprovar
+## 12. Decisões
 
-1. **A autorização vale para quê?** Hoje a tela `/cozinha` já vem no plano Profissional. Este documento assume que ela passa a depender da autorização: em "só impressora", a tela fecha. A alternativa é manter a tela no plano e cobrar autorização só dos aparelhos de TV com credencial própria. Esta decisão trava a entrega A.
-2. Restaurantes atuais entram autorizados com as duas modalidades (seção 9).
-3. Só o Master troca a modalidade; o restaurante apenas vê.
-4. A exceção do Entrada libera também o painel do atendente.
-5. A mensalidade negociada fica para a entrega E.
+Tomadas pelo dono em 22/12/2026:
+
+1. Impressora e TV podem funcionar juntas, e a modalidade é definida no Master.
+2. A tela `/cozinha` continua no plano em qualquer modalidade.
+
+3. A exceção do Entrada libera também o painel do atendente e a tela da cozinha.
+4. A mensalidade negociada no Comandiva fica para a entrega E.
 
 Preço, hardware, instalação e suporte continuam em aberto e não travam as entregas A a C.

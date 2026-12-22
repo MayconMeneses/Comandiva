@@ -134,6 +134,13 @@
       "when": 1797694347854,
       "tag": "0018_client_monthly_price",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1797970188461,
+      "tag": "0019_kitchen_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import { OrderItemLines } from "@/components/OrderItemLines";
 import { ReadyOrdersNotice, isWaitingForAttendant } from "@/components/ReadyOrdersNotice";
 import { SoundToggle } from "@/components/SoundToggle";
 import { OfflineSnapshotBanner } from "@/components/OfflineSnapshotBanner";
+import { useAcceptReceipt } from "@/hooks/useAcceptReceipt";
 import { useNewIdAlert } from "@/hooks/useNewIdAlert";
 import { useOperationalSnapshot } from "@/hooks/useOperationalSnapshot";
 import { useOrderStatusOfflineQueue } from "@/hooks/useOrderStatusOfflineQueue";
@@ -58,12 +59,6 @@ const FULFILLMENT_LABEL = { DELIVERY: "Entrega", PICKUP: "Retirada", DINE_IN: "M
 
 const ORIGIN_TAG: Record<string, string> = { GARCOM: "Garçom", QR_CODE: "QR Code", BALCAO: "Balcão" };
 
-// O comprovante imprime sozinho no aceite, reaproveitando a mesma tela de
-// comprovante que já existia só pra reimpressão manual (Receipt.tsx,
-// ?autoprint=1 dispara window.print() sozinho lá). Vale para entrega, retirada
-// e mesa; o fechamento da comanda (TableMapManager) imprime a conta, à parte.
-const AUTO_PRINT_STATUSES = new Set(["ACCEPTED"]);
-
 export function OrderCard({ order, isNew = false }: { isNew?: boolean; order: { id: number; publicCode: string; customerName: string; customerPhone: string; fulfillmentType: "DELIVERY" | "PICKUP" | "DINE_IN"; origin: string; tableLabel: string | null; status: string; totalCents: number; createdAt: number; acceptedAt: number | null; preparingAt: number | null; readyAt?: number | null; customerNote: string | null; items: Array<{ id: number; productName: string; quantity: number; note: string | null; addons?: Array<{ id: number; addonOptionName: string }> }> } }) {
   // onError também invalida (não só onSuccess): num CONFLICT (outro
   // dispositivo já mudou o pedido — ver updateOrderStatus, server/routers/
@@ -76,6 +71,8 @@ export function OrderCard({ order, isNew = false }: { isNew?: boolean; order: { 
   // texto embaixo do card some antes da pessoa conseguir ler. O toast
   // (sonner) não depende do ciclo de vida deste componente, então sobrevive.
   const utils = trpc.useUtils();
+  // Vale para entrega, retirada e mesa; o fechamento da comanda (TableMapManager) imprime a conta, à parte.
+  const acceptReceipt = useAcceptReceipt();
   const updateStatus = trpc.admin.updateOrderStatus.useMutation({
     ...useOrderStatusOfflineQueue(order.id),
     onSuccess: () => void utils.admin.operationalSnapshot.invalidate(),
@@ -93,16 +90,7 @@ export function OrderCard({ order, isNew = false }: { isNew?: boolean; order: { 
   const itemNotes = order.items.filter(item => item.note);
   const advance = () => {
     if (!next) return;
-    // Abre a aba em branco AQUI (síncrono, dentro do clique — gesto real do
-    // usuário) e só navega ela pra URL de verdade depois que a mutation
-    // responder — abrir depois, dentro do onSuccess assíncrono, é bloqueado
-    // pelo navegador por não contar mais como gesto do usuário (mesmo
-    // problema já visto com pop-up do Modo Suporte no Painel Master).
-    const printTab = AUTO_PRINT_STATUSES.has(next.status) ? window.open("", "_blank") : null;
-    updateStatus.mutate({ orderId: order.id, status: next.status, expectedStatus: order.status as ActiveStatus, deviceId: getDeviceId() }, {
-      onSuccess: () => { if (printTab) printTab.location.href = `/admin/comprovante/${order.id}?autoprint=1`; },
-      onError: () => printTab?.close(),
-    });
+    updateStatus.mutate({ orderId: order.id, status: next.status, expectedStatus: order.status as ActiveStatus, deviceId: getDeviceId() }, acceptReceipt(order.id, next.status));
   };
   return <article className={`rounded-2xl border bg-[#fffdf8] p-4 shadow-[0_8px_20px_rgba(53,34,17,.06)] ${isNew ? "border-primary ring-2 ring-primary" : "border-[#e3d6c6]"}`}><div className="flex items-start justify-between gap-3"><div><p className="font-mono text-xs font-bold tracking-wide text-primary">Nº {kitchenNumber(order.id)} · {order.publicCode}{isNew && <span className="ml-2 rounded-md bg-primary px-1.5 py-0.5 font-sans text-white">Novo</span>}</p><h3 className="mt-1 font-display text-xl font-bold text-[#241b16]">{order.fulfillmentType === "DINE_IN" && order.tableLabel ? order.tableLabel : order.customerName}</h3></div><strong className="text-sm text-[#241b16]">{money(order.totalCents)}</strong></div><div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"><span className="flex items-center gap-1"><Phone className="h-3.5 w-3.5" />{order.customerPhone}</span><span className="flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{new Date(order.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span></div>{order.status === "PENDING"
   ? <div className="mt-3"><PrepTimeProgress since={order.createdAt} label="Aceite" /></div>

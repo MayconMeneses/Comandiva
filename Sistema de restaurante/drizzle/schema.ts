@@ -889,6 +889,8 @@ export const subscriptionCache = mysqlTable("subscription_cache", {
   // pra decidir acesso (o plano/entitlements atuais valem até currentPeriodEnd).
   scheduledPlanKey: varchar("scheduledPlanKey", { length: 40 }),
   scheduledPlanName: varchar("scheduledPlanName", { length: 80 }),
+  // TV da cozinha e modalidade, definidas no Master. Nulo: o Master ainda não informa.
+  kitchenTvJson: text("kitchenTvJson"),
   lastSyncOk: boolean("lastSyncOk").notNull().default(false),
   syncedAt: bigint("syncedAt", { mode: "number", unsigned: true }),
   updatedAt: bigint("updatedAt", { mode: "number", unsigned: true }).notNull(),

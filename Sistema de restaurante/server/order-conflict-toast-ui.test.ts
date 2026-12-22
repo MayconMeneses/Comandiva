@@ -33,6 +33,7 @@ vi.mock("@/lib/trpc", () => ({
   trpc: {
     useUtils: () => ({ admin: { operationalSnapshot: { invalidate: invalidateMock }, orders: { invalidate: invalidateMock }, dashboard: { invalidate: invalidateMock } } }),
     admin: {
+      kitchenTv: { useQuery: () => ({ data: undefined }) },
       updateOrderStatus: {
         useMutation: (opts: { onSuccess?: () => void; onError?: (error: { message: string; data?: { code?: string } }) => void }) => {
           capturedOnError = opts.onError;

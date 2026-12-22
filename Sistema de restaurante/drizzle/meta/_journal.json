@@ -337,6 +337,13 @@
       "when": 1797963168475,
       "tag": "0047_order_ready_at",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "5",
+      "when": 1797970253132,
+      "tag": "0048_kitchen_tv_license",
+      "breakpoints": true
     }
   ]
 }

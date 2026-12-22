@@ -1,3 +1,5 @@
+import { getLicenseSnapshot } from "../../_core/license";
+import { printsReceiptOnAccept } from "../../../shared/kitchenTv";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -183,6 +185,8 @@ export const adminOrdersRouter = router({
   })).mutation(async ({ input, ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
+    // Em "só TV" (Master) a cozinha não recebe papel. Lido antes da transação, para não segurar a trava do pedido.
+    const queuesReceipt = input.status === "ACCEPTED" && ENV.printQueueEnabled && printsReceiptOnAccept((await getLicenseSnapshot()).kitchenTv);
     // Toda a leitura+validação+escrita roda dentro de UMA transação, com a
     // linha do pedido travada (SELECT...FOR UPDATE, mesmo padrão de
     // lockLicenseSingletonRow em server/db/license.ts) — antes, o SELECT que
@@ -247,7 +251,7 @@ export const adminOrdersRouter = router({
       if (input.status === "CANCELLED") await tx.update(payments).set({ status: "CANCELLED", updatedAt: now }).where(and(eq(payments.orderId, input.orderId), inArray(payments.status, ["PENDING", "EXPIRED"])));
       const historyEntry = { orderId: input.orderId, status: input.status, note: input.note ?? null, changedByUserId: ctx.user?.id ?? null, deviceId: input.deviceId ?? null, createdAt: now };
       await tx.insert(orderStatusHistory).values(entersProduction ? [historyEntry, { ...historyEntry, status: "PREPARING" as const, note: null, createdAt: now + 1 }] : [historyEntry]);
-      if (input.status === "ACCEPTED" && ENV.printQueueEnabled) {
+      if (queuesReceipt) {
         const fullOrder = await getOrderWithDetails(input.orderId, tx);
         await tx.insert(printJobs).values({ orderId: input.orderId, status: "PENDING", receiptPayload: JSON.stringify(fullOrder), attempts: 0, createdAt: now, updatedAt: now });
       }

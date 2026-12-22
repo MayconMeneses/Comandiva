@@ -2,6 +2,9 @@ import { drizzle } from "drizzle-orm/mysql2";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
+export type Db = ReturnType<typeof drizzle>;
+export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {

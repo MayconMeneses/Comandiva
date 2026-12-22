@@ -1,3 +1,4 @@
+import { KITCHEN_MODE_LABEL } from "@shared/kitchenTv";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -108,6 +109,7 @@ export default function PlanAdmin() {
               Status: <strong>{STATUS_LABELS[data.status] ?? data.status}</strong>
               {data.currentPeriodEnd ? <> · período atual até {dateLabel(data.currentPeriodEnd)}</> : null}
             </p>
+            {data.features.includes("kitchen") ? <p className="mt-1 text-sm text-muted-foreground">Cozinha: <strong>{KITCHEN_MODE_LABEL[data.kitchenTv.mode]}</strong> · definido pelo suporte</p> : null}
             <p className="mt-1 text-xs text-muted-foreground">
               {data.syncedAt ? <>Última sincronização: {new Date(data.syncedAt).toLocaleString("pt-BR")} {data.lastSyncOk ? "· ok" : "· com falha (mantendo último estado bom conhecido)"}</> : "Ainda não sincronizado com o serviço central."}
             </p>

@@ -11,7 +11,7 @@ const { mutateMock } = vi.hoisted(() => ({ mutateMock: vi.fn() }));
 vi.mock("../client/src/lib/trpc", () => ({
   trpc: {
     useUtils: () => ({ admin: { orders: { invalidate: vi.fn() }, dashboard: { invalidate: vi.fn() } } }),
-    admin: { updateOrderStatus: { useMutation: () => ({ isPending: false, isPaused: false, failureCount: 0, error: null, mutate: mutateMock }) } },
+    admin: { kitchenTv: { useQuery: () => ({ data: { allowed: true, mode: "TV" } }) }, updateOrderStatus: { useMutation: () => ({ isPending: false, isPaused: false, failureCount: 0, error: null, mutate: mutateMock }) } },
     catalog: { settings: { useQuery: () => ({ data: undefined }) } },
   },
 }));
@@ -59,7 +59,7 @@ describe("operações do restaurante", () => {
     mutateMock.mockClear();
     render(createElement(OrderStatusActions, { order: { id: 77, status: "PENDING", fulfillmentType: "DELIVERY" } }));
     fireEvent.click(screen.getByRole("button", { name: /Aceitar pedido/i }));
-    expect(mutateMock).toHaveBeenCalledWith({ orderId: 77, status: "ACCEPTED", expectedStatus: "PENDING", deviceId: "device-test-123" });
+    expect(mutateMock).toHaveBeenCalledWith({ orderId: 77, status: "ACCEPTED", expectedStatus: "PENDING", deviceId: "device-test-123" }, expect.anything());
   });
 
   it("identifica visualmente o cliente já localizado pelo telefone no checkout", () => {

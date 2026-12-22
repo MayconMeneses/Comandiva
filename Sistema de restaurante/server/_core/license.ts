@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getLocalUsageCounts, getOrCreateLicenseCache, upsertLicenseCache } from "../db";
 import { cached } from "../db/client";
 import { ENV } from "./env";
+import { KITCHEN_MODES, type KitchenTv } from "../../shared/kitchenTv";
 
 export const FEATURE_IDS = [
   "tables_qr",
@@ -39,7 +40,13 @@ export type LicenseSnapshot = {
   // até currentPeriodEnd).
   scheduledPlanKey: string | null;
   scheduledPlanName: string | null;
+  // TV da cozinha liberada e modalidade em vigor, definidas no Master por
+  // restaurante (não é recurso do plano, por isso fica fora de features).
+  kitchenTv: KitchenTv;
 };
+
+/** Sem autorização conhecida: TV fechada e comprovante no aceite, como sempre foi. */
+const KITCHEN_TV_CLOSED: KitchenTv = { allowed: false, mode: "PRINT" };
 
 // Usado quando a camada de licenciamento está desligada (env vars em branco)
 // ou quando ainda não existe nenhuma sincronização no cache local — nunca
@@ -56,6 +63,7 @@ const PERMISSIVE_DEFAULT: LicenseSnapshot = {
   lastSyncOk: false,
   scheduledPlanKey: null,
   scheduledPlanName: null,
+  kitchenTv: { allowed: true, mode: "BOTH" },
 };
 
 function buildSnapshot(row: Awaited<ReturnType<typeof getOrCreateLicenseCache>>): LicenseSnapshot {
@@ -67,7 +75,9 @@ function buildSnapshot(row: Awaited<ReturnType<typeof getOrCreateLicenseCache>>)
   // upsertLicenseCache só grava lastSyncOk:true numa sincronização bem
   // sucedida e nunca volta pra false depois — então essa checagem não afeta
   // o caso de uma falha passageira após já ter sincronizado uma vez.
-  if (!row || !row.lastSyncOk) return PERMISSIVE_DEFAULT;
+  // Exceção: a TV da cozinha depende de autorização, então com o Master
+  // configurado ela só abre depois de uma sincronização que a libere.
+  if (!row || !row.lastSyncOk) return ENV.saasCoreUrl && ENV.saasCoreApiKey ? { ...PERMISSIVE_DEFAULT, kitchenTv: KITCHEN_TV_CLOSED } : PERMISSIVE_DEFAULT;
   return {
     planKey: row.planKey,
     planName: row.planName,
@@ -80,6 +90,7 @@ function buildSnapshot(row: Awaited<ReturnType<typeof getOrCreateLicenseCache>>)
     lastSyncOk: row.lastSyncOk,
     scheduledPlanKey: row.scheduledPlanKey ?? null,
     scheduledPlanName: row.scheduledPlanName ?? null,
+    kitchenTv: row.kitchenTvJson ? JSON.parse(row.kitchenTvJson) : KITCHEN_TV_CLOSED,
   };
 }
 
@@ -122,6 +133,9 @@ const syncSnapshotResponseSchema = z.object({
       currentPeriodEnd: z.number(),
       scheduledPlanKey: z.string().nullable(),
       scheduledPlanName: z.string().nullable(),
+      // Ausente num Master antigo. Um valor desconhecido fecha a TV, mas não
+      // pode derrubar a sincronização do plano inteiro.
+      kitchenTv: z.object({ allowed: z.boolean(), mode: z.enum(KITCHEN_MODES) }).nullish().catch(null),
     }),
   }),
 });
@@ -145,6 +159,7 @@ async function syncLicenseOnce(): Promise<void> {
       syncedAt: Date.now(),
       scheduledPlanKey: snapshot.scheduledPlanKey ?? null,
       scheduledPlanName: snapshot.scheduledPlanName ?? null,
+      kitchenTvJson: snapshot.kitchenTv ? JSON.stringify(snapshot.kitchenTv) : null,
     });
   } catch (error) {
     // Best-effort: nunca apaga/reseta o cache — é assim que o fail-open
