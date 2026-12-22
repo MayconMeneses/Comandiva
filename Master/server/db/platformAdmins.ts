@@ -9,8 +9,8 @@ import { parseSystemAccess, serializeSystemAccess, type SystemKey } from "../../
 /**
  * Pra qualquer retorno que possa chegar ao cliente (contexto de sessão,
  * listagem de equipe) — nunca deixa vazar passwordHash, os hashes das respostas de
- * segurança nem o que sobrou do TOTP antigo. `securityEnabled` (booleano) continua
- * passando: a tela de equipe mostra "Verificação ativa".
+ * segurança nem o segredo do aplicativo. `securityEnabled` e `totpEnabled` (booleanos)
+ * continuam passando: a tela de equipe mostra o que está ativo.
  */
 function stripAllSecrets<T extends { passwordHash: string; totpSecret: string | null; totpLastStep: number | null; securityFriendHash: string | null; securityPinHash: string | null }>(admin: T): Omit<T, "passwordHash" | "totpSecret" | "totpLastStep" | "securityFriendHash" | "securityPinHash"> {
   const { passwordHash, totpSecret, totpLastStep, securityFriendHash, securityPinHash, ...rest } = admin;
@@ -125,7 +125,7 @@ export async function authenticatePlatformAdmin(emailInput: string, password: st
   if (!(await verifyPlatformPassword(password, admin.passwordHash))) {
     return { ok: false as const, knownAdmin: { id: admin.id, email: admin.email } };
   }
-  return { ok: true as const, admin: { id: admin.id, name: admin.name, email: admin.email, securityEnabled: admin.securityEnabled } };
+  return { ok: true as const, admin: { id: admin.id, name: admin.name, email: admin.email, securityEnabled: admin.securityEnabled, totpEnabled: admin.totpEnabled } };
 }
 
 export async function markPlatformAdminSignedIn(id: number) {

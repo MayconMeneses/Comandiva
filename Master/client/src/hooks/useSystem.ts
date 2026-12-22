@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { usePlatformAuth } from "@/hooks/usePlatformAuth";
-import { SYSTEM_INFO, SYSTEM_KEYS, isSystemKey, type SystemKey } from "@shared/systems";
+import { hasSecondStep, SYSTEM_INFO, SYSTEM_KEYS, isSystemKey, type SystemKey } from "@shared/systems";
 
 /**
  * Sistema aberto no painel (Comandiva, Tecnocel...). Só escolhe o que a tela mostra: quem decide o acesso é o
@@ -27,7 +27,7 @@ export function useSystem() {
   const stored = useSyncExternalStore(subscribe, readStored, () => null);
 
   const systems: readonly string[] = admin?.systems ?? [];
-  const securityEnabled = Boolean(admin?.securityEnabled);
+  const securityEnabled = hasSecondStep(admin);
   const visible = SYSTEM_KEYS.filter(key => systems.includes(key));
   // D-83: um sistema que exige o segundo passo só abre com a verificação de segurança cadastrada.
   const allowed = visible.filter(key => !SYSTEM_INFO[key].requiresSecondStep || securityEnabled);

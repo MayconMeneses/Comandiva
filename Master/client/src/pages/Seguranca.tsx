@@ -1,3 +1,4 @@
+import { AppCodeSection } from "@/components/AppCodeSection";
 import { PanelLayout } from "@/components/PanelLayout";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -71,7 +72,9 @@ export default function Seguranca() {
   return (
     <PanelLayout>
       <h1 className="text-xl font-bold text-ink">Segurança</h1>
-      <p className="mt-1 text-sm text-ink-soft">Proteja o seu acesso ao Painel Master com uma pergunta de segurança e um código de 4 números, e controle onde a sua conta está conectada.</p>
+      <p className="mt-1 text-sm text-ink-soft">Proteja o seu acesso ao Painel Master com o código do aplicativo no celular e uma pergunta de segurança, e controle onde a sua conta está conectada.</p>
+
+      <AppCodeSection />
 
       <section className="mt-5 max-w-xl rounded-xl border border-border bg-paper-raised p-4">
         <div className="flex items-center justify-between gap-3">
@@ -79,9 +82,6 @@ export default function Seguranca() {
           {data ? <Badge status={enabled ? "active" : "payment_pending"}>{enabled ? "Ativa" : "Desativada"}</Badge> : null}
         </div>
 
-        {data?.securityRequired && !enabled ? (
-          <p className="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900">Este painel exige a verificação. Cadastre abaixo para voltar a usar as outras telas.</p>
-        ) : null}
         {saved ? <p className="mt-3 rounded-lg bg-green-50 p-2.5 text-sm text-green-800">{saved}</p> : null}
 
         {!mode ? (

@@ -156,7 +156,9 @@ Quando um erro interno inesperado acontece, o Master manda alerta ao Telegram co
 
 **Emergência:**
 - `bootstrap-platform-admin.ts` cria a primeira conta.
-- CLIs: `set-superadmin-password.ts` e `reset-platform-admin-2fa.ts`.
+- CLIs: `set-superadmin-password.ts` e `reset-platform-admin-2fa.ts` (apaga a pergunta, o aplicativo e os códigos de recuperação da conta).
+
+**Segundo passo do login (2026-12-22):** o servidor pede tudo o que a conta tem cadastrado: pergunta + 4 números, código do aplicativo (ou de recuperação), ou os dois. Com `PLATFORM_REQUIRE_2FA=true`, conta sem o aplicativo entra, mas só abre a tela Segurança até cadastrar. A migração 0019 apaga as sobras do TOTP antigo e roda sozinha ao subir a versão.
 
 ---
 

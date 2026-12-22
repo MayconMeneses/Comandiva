@@ -18,6 +18,8 @@ import {
 } from "../../_core/loginRateLimit";
 import { FRIEND_ANSWER_MAX, verifySecurityAnswers } from "../../_core/securityAnswers";
 import { buildLoginFailuresMessage, buildMasterLoginMessage, sendTelegramMessageAsync } from "../../_core/telegramService";
+import { verifySecondFactorCode } from "../../_core/secondFactor";
+import { hasSecondStep } from "../../../shared/systems";
 import { ENV } from "../../_core/env";
 import { publicProcedure, router } from "../../_core/trpc";
 import type { TrpcContext } from "../../_core/context";
@@ -27,21 +29,23 @@ import type { TrpcContext } from "../../_core/context";
 const INVALID_CREDENTIALS_MESSAGE = "E-mail ou senha inválidos.";
 const LOGIN_EXPIRED_MESSAGE = "Sua tentativa de login expirou. Digite e-mail e senha de novo.";
 
-/** Fecha o login (depois de senha E, se houver, pergunta + código): sessão, auditoria e alerta no Telegram a cada entrada. */
-async function finishLogin(ctx: TrpcContext, admin: { id: number; name: string; email: string }, how: { usedSecurityQuestions: boolean }) {
+/** Fecha o login (depois da senha E do segundo passo, se houver): sessão, auditoria e alerta no Telegram a cada entrada. */
+async function finishLogin(ctx: TrpcContext, admin: { id: number; name: string; email: string }, how: { questions: boolean; app: "totp" | "recovery" | null }) {
   const ip = getClientIp(ctx.req);
+  const steps = [how.questions && "pergunta + código de 4 números", how.app === "totp" && "código do aplicativo", how.app === "recovery" && "código de recuperação"].filter(Boolean);
+  const secondStep = steps.length ? steps.join(" + ") : null;
   await markPlatformAdminSignedIn(admin.id);
   await issueSession(ctx, admin.id, admin.email);
   await recordPlatformAuditLog({
     actorAdminId: admin.id,
     actorLabel: admin.email,
     action: "admin.login_success",
-    after: { metodo: how.usedSecurityQuestions ? "senha+pergunta_e_codigo" : "senha" },
+    after: { metodo: secondStep ? `senha + ${secondStep}` : "senha" },
     ip,
   });
   const userAgent = ctx.req.headers?.["user-agent"];
   sendTelegramMessageAsync(
-    buildMasterLoginMessage({ email: admin.email, ip, userAgent: typeof userAgent === "string" ? userAgent : undefined, usedSecurityQuestions: how.usedSecurityQuestions }),
+    buildMasterLoginMessage({ email: admin.email, ip, userAgent: typeof userAgent === "string" ? userAgent : undefined, secondStep }),
   );
 }
 
@@ -68,12 +72,12 @@ export const masterPanelAuthRouter = router({
     // Segunda barreira: o contexto já vem sem segredos (stripAllSecrets), mas hash de resposta nunca sai daqui.
     const { sessionsValidAfter, securityFriendHash, securityPinHash, ...publicAdmin } = admin as typeof admin & { securityFriendHash?: unknown; securityPinHash?: unknown };
     void [sessionsValidAfter, securityFriendHash, securityPinHash];
-    return { ...publicAdmin, mustSetupSecurity: ENV.requirePlatform2fa && !admin.securityEnabled };
+    return { ...publicAdmin, mustSetupSecurity: ENV.requirePlatform2fa && !admin.totpEnabled };
   }),
 
   // Passo 1: e-mail + senha. Conta SEM verificação cadastrada já entra aqui. Conta COM
   // verificação recebe só um token pendente de 5 min (não vale como sessão) e precisa
-  // de verifySecurity (pergunta de segurança + código de 4 dígitos).
+  // de verifySecurity com o que estiver cadastrado: pergunta + 4 números, código do aplicativo ou os dois.
   login: publicProcedure
     .input(z.object({ email: z.string().trim().max(320).email(), password: z.string().min(1).max(1024) }))
     .mutation(async ({ input, ctx }) => {
@@ -90,19 +94,24 @@ export const masterPanelAuthRouter = router({
       // Senha certa não gasta o limite por IP (ele serve pra quem erra).
       refundLoginIpAttempt(ip);
 
-      if (admin.securityEnabled) {
+      if (hasSecondStep(admin)) {
         // Contadores NÃO são limpos aqui: só quando o fluxo inteiro (senha + respostas) termina bem.
-        return { requiresSecurity: true as const, pendingToken: await signPendingSecurityToken(admin.id, admin.email) };
+        return {
+          requiresSecurity: true as const,
+          pendingToken: await signPendingSecurityToken(admin.id, admin.email),
+          asks: { questions: admin.securityEnabled, app: admin.totpEnabled },
+        };
       }
 
       clearLoginAttempts(ip, email);
-      await finishLogin(ctx, admin, { usedSecurityQuestions: false });
+      await finishLogin(ctx, admin, { questions: false, app: null });
       return { requiresSecurity: false as const, name: admin.name, email: admin.email };
     }),
 
-  // Passo 2: pergunta de segurança (melhor amigo de infância) + código de 4 dígitos.
+  // Passo 2: pergunta (melhor amigo de infância) + 4 números e/ou código do aplicativo (ou de recuperação).
+  // Quem manda é o cadastro da conta, não o que o navegador enviou: campo que falta conta como errado.
   verifySecurity: publicProcedure
-    .input(z.object({ pendingToken: z.string().min(1).max(2048), friendAnswer: z.string().trim().min(1).max(FRIEND_ANSWER_MAX), pin: z.string().trim().min(1).max(8) }))
+    .input(z.object({ pendingToken: z.string().min(1).max(2048), friendAnswer: z.string().trim().max(FRIEND_ANSWER_MAX).default(""), pin: z.string().trim().max(8).default(""), code: z.string().trim().max(32).default("") }))
     .mutation(async ({ input, ctx }) => {
       const ip = getClientIp(ctx.req);
       const pending = await verifyPendingSecurityToken(input.pendingToken);
@@ -113,14 +122,17 @@ export const masterPanelAuthRouter = router({
 
       const admin = await getPlatformAdminSecurityRecord(pending.adminId);
       // Senha trocada / conta pausada / verificação mudou depois do passo 1: o token pendente não vale mais.
-      if (!admin || !admin.active || !admin.securityEnabled || isSessionRevoked(pending.iat, admin.sessionsValidAfter)) {
+      if (!admin || !admin.active || !hasSecondStep(admin) || isSessionRevoked(pending.iat, admin.sessionsValidAfter)) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: LOGIN_EXPIRED_MESSAGE });
       }
 
-      const ok = await verifySecurityAnswers({ friendHash: admin.securityFriendHash, pinHash: admin.securityPinHash }, input.friendAnswer, input.pin);
-      if (!ok) {
+      const answersOk =
+        !admin.securityEnabled || (await verifySecurityAnswers({ friendHash: admin.securityFriendHash, pinHash: admin.securityPinHash }, input.friendAnswer, input.pin));
+      // O código do aplicativo só é conferido (e gasto) depois das respostas: errar o nome não queima um código de uso único.
+      const app = answersOk && admin.totpEnabled ? await verifySecondFactorCode(admin, input.code) : null;
+      if (!answersOk || (admin.totpEnabled && !app)) {
         await recordPlatformAuditLog({ actorAdminId: admin.id, actorLabel: admin.email, action: "admin.security_failed", after: { motivo: "resposta inválida" }, ip });
-        // Mensagem única: não diz se errou o nome ou o código.
+        // Mensagem única: não diz qual dos campos errou.
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Resposta ou código incorretos." });
       }
 
@@ -128,7 +140,7 @@ export const masterPanelAuthRouter = router({
       releaseSecondFactorAttempts(admin.id, ip);
       clearLoginAttempts(ip, admin.email);
 
-      await finishLogin(ctx, admin, { usedSecurityQuestions: true });
+      await finishLogin(ctx, admin, { questions: admin.securityEnabled, app });
       return { requiresSecurity: false as const, name: admin.name, email: admin.email };
     }),
 

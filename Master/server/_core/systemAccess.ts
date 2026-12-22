@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { SYSTEM_INFO, SYSTEM_KEYS, isSystemKey, systemsOf, type SystemAction, type SystemKey } from "../../shared/systems";
+import { SYSTEM_INFO, SYSTEM_KEYS, hasSecondStep, isSystemKey, systemsOf, type SystemAction, type SystemKey } from "../../shared/systems";
 import { getRestaurantById } from "../db/restaurants";
 
 /**
@@ -7,18 +7,18 @@ import { getRestaurantById } from "../db/restaurants";
  * gravado no cliente, nunca pelo seletor da tela: quem só tem o Comandiva recebe FORBIDDEN num cliente do Tecnocel,
  * mesmo informando o id certo.
  */
-export type SystemScopedAdmin = { role: "owner" | "member"; systems?: SystemKey[]; systemAccess?: string | null; securityEnabled: boolean };
+export type SystemScopedAdmin = { role: "owner" | "member"; systems?: SystemKey[]; systemAccess?: string | null; securityEnabled: boolean; totpEnabled?: boolean };
 
 export function allowedSystems(admin: SystemScopedAdmin): SystemKey[] {
   const systems = systemsOf(admin);
-  return SYSTEM_KEYS.filter(key => systems.includes(key) && (!SYSTEM_INFO[key].requiresSecondStep || admin.securityEnabled));
+  return SYSTEM_KEYS.filter(key => systems.includes(key) && (!SYSTEM_INFO[key].requiresSecondStep || hasSecondStep(admin)));
 }
 
 export function assertSystemAccess(admin: SystemScopedAdmin, systemKey: string): SystemKey {
   if (!isSystemKey(systemKey) || !systemsOf(admin).includes(systemKey)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Sua conta não tem acesso a este sistema." });
   }
-  if (SYSTEM_INFO[systemKey].requiresSecondStep && !admin.securityEnabled) {
+  if (SYSTEM_INFO[systemKey].requiresSecondStep && !hasSecondStep(admin)) {
     throw new TRPCError({ code: "FORBIDDEN", message: `Cadastre a verificação de segurança (menu Segurança) para abrir o ${SYSTEM_INFO[systemKey].name}.` });
   }
   return systemKey;

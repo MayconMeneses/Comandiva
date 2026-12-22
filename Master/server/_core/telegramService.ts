@@ -295,14 +295,14 @@ function safeUserAgent(userAgent: string | undefined): string {
   return escapeHtml((userAgent ?? "desconhecido").slice(0, 120));
 }
 
-/** Alerta a CADA login bem-sucedido no Painel Master — mostra se a conta passou pela pergunta de segurança + código. */
-export function buildMasterLoginMessage(params: { email: string; ip: string; userAgent?: string; usedSecurityQuestions: boolean }): string {
+/** Alerta a CADA login bem-sucedido no Painel Master — mostra qual segundo passo a conta usou. */
+export function buildMasterLoginMessage(params: { email: string; ip: string; userAgent?: string; secondStep: string | null }): string {
   return [
     "🔐 <b>Login no Painel Master</b>",
     `Conta: ${escapeHtml(params.email)}`,
     `IP: ${escapeHtml(params.ip)}`,
     `Dispositivo: ${safeUserAgent(params.userAgent)}`,
-    `Pergunta de segurança + código: ${params.usedSecurityQuestions ? "sim" : "não (conta sem verificação cadastrada)"}`,
+    `Segundo passo: ${params.secondStep ? escapeHtml(params.secondStep) : "nenhum (conta sem verificação cadastrada)"}`,
     `Horário: ${escapeHtml(formatAlertTime())}`,
   ].join("\n");
 }
