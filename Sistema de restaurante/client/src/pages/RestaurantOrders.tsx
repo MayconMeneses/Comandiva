@@ -127,7 +127,8 @@ export default function RestaurantOrders() {
   // React Query compartilha a mesma chamada de rede entre os componentes
   // automaticamente, DESDE que o input seja idêntico em todo mundo (por isso
   // o hook compartilhado não recebe parâmetro nenhum).
-  const licenseSnapshot = trpc.admin.mySnapshot.useQuery(undefined, { enabled: canOperate });
+  // Só o admin pode ler o plano: a equipe seria recusada e esperaria ~7 s de novas tentativas para ver os pedidos.
+  const licenseSnapshot = trpc.admin.mySnapshot.useQuery(undefined, { enabled: user?.role === "admin" });
   const locked = licenseSnapshot.data?.lockedFeatures.kitchen;
   const snapshot = useOperationalSnapshot({ enabled: canOperate && !licenseSnapshot.isLoading && !locked });
   const orders = { data: snapshot.data?.orders, isLoading: snapshot.isLoading, isFetching: snapshot.isFetching, error: snapshot.error, refetch: snapshot.refetch };

@@ -41,7 +41,8 @@ export default function Kitchen() {
   const { user, loading, logout } = useAuth();
   const canOperate = user?.role === "admin" || user?.role === "staff";
   const settings = trpc.catalog.settings.useQuery();
-  const licenseSnapshot = trpc.admin.mySnapshot.useQuery(undefined, { enabled: canOperate });
+  // Só o admin pode ler o plano: a equipe seria recusada e esperaria ~7 s de novas tentativas para ver os pedidos.
+  const licenseSnapshot = trpc.admin.mySnapshot.useQuery(undefined, { enabled: user?.role === "admin" });
   const locked = licenseSnapshot.data?.lockedFeatures.kitchen;
   const snapshot = useOperationalSnapshot({ enabled: canOperate && !licenseSnapshot.isLoading && !locked });
   const queue = locked ? [] : ((snapshot.data?.orders ?? []) as KitchenOrder[]).filter(order => (order.status === "ACCEPTED" || order.status === "PREPARING") && !order.readyAt).sort((a, b) => a.createdAt - b.createdAt);
