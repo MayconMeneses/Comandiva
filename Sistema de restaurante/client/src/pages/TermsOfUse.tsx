@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { CURRENT_TERMS_VERSION } from "@shared/legal";
+import { formatIsoDateBr } from "@shared/clientRoutes";
 import { trpc } from "@/lib/trpc";
 import { applyColorTheme } from "@/lib/applyColorTheme";
 import { isMarcaBackground, MARCA_GRADIENT } from "@shared/colorThemes";
@@ -23,7 +24,7 @@ export default function TermsOfUse() {
       <main className="page-shell max-w-3xl py-10">
         <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Documento legal</p>
         <h1 className="mt-2 font-display text-4xl font-bold">Termos de Uso</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Última atualização: {new Date().toLocaleDateString("pt-BR")}</p>
+        <p className="mt-2 text-sm text-muted-foreground">Última atualização: {formatIsoDateBr(CURRENT_TERMS_VERSION)}</p>
 
         <div className={`prose prose-sm mt-8 max-w-none space-y-6 ${marca ? "text-[#e4e9f5]" : "text-[#3a2f25]"}`}>
           <section>

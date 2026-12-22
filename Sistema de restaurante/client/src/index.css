@@ -82,6 +82,11 @@ body {
 }
 
 button, input, textarea, select { font: inherit; }
+/* No celular, campo com letra menor que 16px faz o iPhone ampliar a página ao
+   ser tocado. O zoom manual é liberado (index.html), então o mínimo fica aqui. */
+@media (max-width: 767px) {
+  input, textarea, select { font-size: max(16px, 1em); }
+}
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
