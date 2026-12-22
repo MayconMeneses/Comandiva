@@ -196,6 +196,8 @@ function SessionDrawer({ sessionId, tableLabel, onClose }: { sessionId: number; 
   const closeSession = trpc.admin.closeSession.useMutation({ ...offlineResilienceMutationOptions(offlineResilienceEnabled), onSuccess: () => { void utils.admin.operationalSnapshot.invalidate(); toast.success("Comanda fechada."); onClose(); }, onError: error => toast.error(error.message) });
   const cancelSession = trpc.admin.cancelSession.useMutation({ ...offlineResilienceMutationOptions(offlineResilienceEnabled), onSuccess: () => { void utils.admin.operationalSnapshot.invalidate(); toast.success("Comanda cancelada."); onClose(); }, onError: error => toast.error(error.message) });
   const data = detail.data;
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  const unservedCount = data?.orders.filter(order => order.status !== "COMPLETED" && order.status !== "CANCELLED").length ?? 0;
   // tableId só existe depois que detail.data carrega — hook precisa de
   // chamada incondicional (regra dos hooks), então usa um id inválido (0,
   // nunca persistido de verdade, ver isEntryValid em pendingOrderQueue.ts)
@@ -210,6 +212,9 @@ function SessionDrawer({ sessionId, tableLabel, onClose }: { sessionId: number; 
       {data.balanceDueCents > 0 && <div><h3 className="text-sm font-semibold">Fechar conta</h3><div className="mt-2"><RecordPaymentForm sessionId={sessionId} balanceDueCents={data.balanceDueCents} /></div></div>}
       {data.billPayments.length > 0 && <div className="rounded-xl border border-[#e4d8c8] bg-white p-3"><h3 className="text-sm font-semibold">Pagamentos registrados</h3><div className="mt-2 space-y-1 text-xs text-muted-foreground">{data.billPayments.map(payment => <p key={payment.id}>{payment.payerLabel ? `${payment.payerLabel} · ` : ""}{money(payment.amountCents)} — {payment.method}</p>)}</div></div>}
       <div className="flex flex-wrap gap-2 border-t border-[#eee4d8] pt-4"><Button disabled={data.balanceDueCents > 0 || closeSession.isPending} onClick={() => {
+        // Aviso na própria tela, não window.confirm: a janela do navegador
+        // consumiria o toque que libera a aba do comprovante logo abaixo.
+        if (unservedCount > 0 && !confirmingClose) { setConfirmingClose(true); return; }
         // Mesma técnica de RestaurantOrders.tsx: abre a aba em branco aqui
         // (gesto real do usuário, senão o navegador bloqueia), navega pra
         // URL de verdade só depois que a comanda fechar de verdade. Qualquer
@@ -217,7 +222,8 @@ function SessionDrawer({ sessionId, tableLabel, onClose }: { sessionId: number; 
         const anchorOrderId = data.orders[0]?.id;
         const printTab = anchorOrderId ? window.open("", "_blank") : null;
         closeSession.mutate({ sessionId }, { onSuccess: () => { if (printTab && anchorOrderId) printTab.location.href = `/admin/comprovante/${anchorOrderId}?autoprint=1`; }, onError: () => printTab?.close() });
-      }} className="h-10 rounded-xl bg-[#3f7a52] hover:bg-[#2f5d3e]"><ReceiptText className="mr-1.5 h-4 w-4" />{closeSession.isPending ? "Fechando…" : "Fechar comanda"}</Button><Button variant="outline" disabled={cancelSession.isPending} onClick={() => { if (window.confirm("Cancelar esta comanda? Os pedidos continuam no histórico, mas a mesa volta a ficar livre.")) cancelSession.mutate({ sessionId }); }} className="h-10 rounded-xl border-red-200 text-red-700 hover:bg-red-50"><XCircle className="mr-1.5 h-4 w-4" />Cancelar comanda</Button></div>
+      }} className="h-10 rounded-xl bg-[#3f7a52] hover:bg-[#2f5d3e]"><ReceiptText className="mr-1.5 h-4 w-4" />{closeSession.isPending ? "Fechando…" : confirmingClose && unservedCount > 0 ? "Fechar mesmo assim" : "Fechar comanda"}</Button><Button variant="outline" disabled={cancelSession.isPending} onClick={() => { if (window.confirm("Cancelar esta comanda? Os pedidos ainda não servidos serão cancelados e saem da cozinha. Tudo continua no histórico, e a mesa volta a ficar livre.")) cancelSession.mutate({ sessionId }); }} className="h-10 rounded-xl border-red-200 text-red-700 hover:bg-red-50"><XCircle className="mr-1.5 h-4 w-4" />Cancelar comanda</Button></div>
+      {confirmingClose && unservedCount > 0 && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{unservedCount === 1 ? "1 rodada ainda não foi servida." : `${unservedCount} rodadas ainda não foram servidas.`} O que não foi servido continua na fila da cozinha até ser concluído.</p>}
       {data.balanceDueCents > 0 && <p className="text-xs text-[#a43720]">Registre o pagamento do saldo restante antes de fechar a comanda.</p>}
     </div>}
   </DialogContent></Dialog>;

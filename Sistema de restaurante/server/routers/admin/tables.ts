@@ -122,8 +122,8 @@ export const adminTablesRouter = router({
     }
     return result;
   }),
-  cancelSession: commandsRestaurantProcedure.input(z.object({ sessionId: z.number().int().positive() })).mutation(async ({ input }) => {
-    await cancelTableSession(input.sessionId);
+  cancelSession: commandsRestaurantProcedure.input(z.object({ sessionId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+    await cancelTableSession(input.sessionId, ctx.user?.id ?? null);
     return { success: true };
   }),
   recentClosedSessions: tablesAdminProcedure.query(() => listRecentClosedSessions()),

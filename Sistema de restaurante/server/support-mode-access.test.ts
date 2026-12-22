@@ -24,6 +24,8 @@ vi.mock("./db", () => ({
   // (mesmo comportamento de fail-open já coberto em license.test.ts).
   getOrCreateLicenseCache: vi.fn().mockResolvedValue(null),
   getAdminOrders: vi.fn(),
+  getOperationalOrders: vi.fn(),
+  getRecentCancellations: vi.fn(),
   getDashboardMetrics: vi.fn(),
   getOrderWithDetails: vi.fn(),
   cancelTableSession: vi.fn(),

@@ -55,6 +55,19 @@ import { OrderActions } from "../client/src/components/admin/OrdersTable";
 
 const BASE_ORDER = { id: 1, publicCode: "PX-TEST01", customerName: "Cliente Teste", customerPhone: "85999990000", fulfillmentType: "PICKUP" as const, origin: "SITE", tableLabel: null, status: "PENDING", totalCents: 1000, createdAt: Date.now(), acceptedAt: null, preparingAt: null, customerNote: null, items: [{ id: 1, productName: "Produto", quantity: 1, note: null }] };
 
+describe("complementos do item (ponto da carne, extras)", () => {
+  afterEach(() => cleanup());
+  const order = { ...BASE_ORDER, status: "ACCEPTED", items: [{ id: 1, productName: "Bacon da Casa", quantity: 2, note: "sem picles", addons: [{ id: 5, addonOptionName: "Bem passada" }] }] };
+
+  it("aparecem no cartão da cozinha e no do painel de pedidos", () => {
+    render(createElement(QueueCard, { order, position: 1 }));
+    expect(screen.getByText(/Bem passada/)).toBeTruthy();
+    cleanup();
+    render(createElement(OrderCard, { order }));
+    expect(screen.getByText(/Bem passada/)).toBeTruthy();
+  });
+});
+
 describe("toast de conflito em updateOrderStatus (painel da equipe)", () => {
   beforeEach(() => { vi.clearAllMocks(); capturedOnError = undefined; mutateMocks.current = null; });
   afterEach(() => cleanup());
