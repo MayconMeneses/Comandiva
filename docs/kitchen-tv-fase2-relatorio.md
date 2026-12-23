@@ -1,6 +1,6 @@
 # Comandiva Kitchen TV: relatório técnico da entrega C
 
-22/12/2026. Atende ao Prompt Complementar 2.1. Continua a [auditoria](kitchen-tv-auditoria-fase0.md) e a [especificação](kitchen-tv-fase1-especificacao.md). Instalação: [guia](kitchen-tv-guia-instalacao.md).
+22/12/2026. Continua a [auditoria](kitchen-tv-auditoria-fase0.md) e a [especificação](kitchen-tv-fase1-especificacao.md). Instalação: [guia](kitchen-tv-guia-instalacao.md).
 
 **Situação:** o software está programado e testado nesta máquina. **Nada foi publicado e nenhum hardware foi homologado.**
 
