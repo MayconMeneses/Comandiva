@@ -5,7 +5,7 @@ import { kitchenNumber } from "@shared/orderDomain";
 import { Check, Clock3, MessageSquareWarning } from "lucide-react";
 import { memo } from "react";
 
-export type KitchenOrder = { id: number; publicCode: string; customerName: string; fulfillmentType: "DELIVERY" | "PICKUP" | "DINE_IN"; tableLabel: string | null; status: string; createdAt: number; acceptedAt: number | null; preparingAt: number | null; readyAt?: number | null; customerNote: string | null; items: Array<{ id: number; productName: string; quantity: number; note: string | null; addons?: Array<{ id: number; addonOptionName: string }> }> };
+export type KitchenOrder = { id: number; customerName: string; fulfillmentType: "DELIVERY" | "PICKUP" | "DINE_IN"; tableLabel: string | null; status: string; createdAt: number; acceptedAt: number | null; preparingAt: number | null; readyAt?: number | null; customerNote: string | null; items: Array<{ id: number; productName: string; quantity: number; note: string | null; addons?: Array<{ id: number; addonOptionName: string }> }> };
 
 /** Mesma regra de atraso que o Painel já usava para a produção. */
 export const KITCHEN_LATE_MINUTES = 40;

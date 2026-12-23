@@ -148,6 +148,13 @@
       "when": 1797975848272,
       "tag": "0020_kitchen_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1797983228956,
+      "tag": "0021_kitchen_devices",
+      "breakpoints": true
     }
   ]
 }

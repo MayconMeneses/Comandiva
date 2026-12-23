@@ -7,6 +7,7 @@ import { adminRouter } from "./routers/admin";
 import { catalogRouter } from "./routers/catalog";
 import { dataRightsRouter } from "./routers/dataRights";
 import { orderRouter } from "./routers/order";
+import { kitchenDeviceRouter } from "./routers/kitchenDevice";
 import { endSupportSession, supportRouter } from "./routers/support";
 import { tableRouter } from "./routers/table";
 import { teamRouter } from "./routers/team";
@@ -53,6 +54,7 @@ export const appRouter = router({
   admin: adminRouter,
   team: teamRouter,
   support: supportRouter,
+  kitchenDevice: kitchenDeviceRouter,
 });
 
 export type AppRouter = typeof appRouter;

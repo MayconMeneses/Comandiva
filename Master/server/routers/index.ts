@@ -5,6 +5,7 @@ import { plansRouter } from "./plans";
 import { subscriptionsRouter } from "./subscriptions";
 import { syncRouter } from "./sync";
 import { masterPanelRouter } from "./masterPanel";
+import { kitchenDeviceRouter } from "./kitchenDevice";
 import { supportRouter } from "./support";
 import { publicRouter } from "./public";
 import { tecnocelRouter } from "./tecnocel";
@@ -24,6 +25,8 @@ export const appRouter = router({
   billing: billingRouter,
   masterPanel: masterPanelRouter,
   support: supportRouter,
+  // Chamado pelo servidor do restaurante (chave de API), nunca pela TV.
+  kitchenDevice: kitchenDeviceRouter,
   // Só a instância do Tecnocel (resumo da mensalidade da loja, fase 5).
   tecnocel: tecnocelRouter,
   // Único namespace sem gate (token de operador / API key / sessão de admin) —

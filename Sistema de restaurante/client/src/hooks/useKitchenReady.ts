@@ -12,11 +12,32 @@ export function orderPlace(order: Pick<KitchenOrder, "fulfillmentType" | "tableL
   return order.fulfillmentType === "DINE_IN" && order.tableLabel ? order.tableLabel : order.customerName;
 }
 
+type OrderInput = { orderId: number; deviceId?: string };
+export type ReadyMutationOptions = ReturnType<typeof offlineResilienceMutationOptions> & {
+  onSuccess: (result: unknown, input: OrderInput) => void;
+  onError: (error: { message: string }, input: OrderInput) => void;
+};
+export type ReadyMutation = { mutate: (input: OrderInput) => void; isPaused: boolean; isPending: boolean; failureCount: number };
+/** Por onde a tela fala com o servidor: a conta da equipe, ou a identidade da TV autorizada. */
+export type KitchenReadyChannel = {
+  useMarkReady: (options: ReadyMutationOptions) => ReadyMutation;
+  useUndoReady: (options: ReadyMutationOptions) => ReadyMutation;
+  useRefresh: () => () => void;
+  /** O aparelho da equipe se identifica aqui; o da TV já vem da credencial dela. */
+  origin: () => { deviceId?: string };
+};
+
+const staffChannel: KitchenReadyChannel = {
+  useMarkReady: options => trpc.admin.markOrderReady.useMutation(options),
+  useUndoReady: options => trpc.admin.undoOrderReady.useMutation(options),
+  useRefresh: () => { const utils = trpc.useUtils(); return () => void utils.admin.operationalSnapshot.invalidate(); },
+  origin: () => ({ deviceId: getDeviceId() }),
+};
+
 /** Marca pronto/desfaz, por número digitado ou por toque, e diz na tela o que aconteceu. */
-export function useKitchenReady(queue: KitchenOrder[]) {
-  const utils = trpc.useUtils();
+export function useKitchenReady(queue: KitchenOrder[], channel: KitchenReadyChannel = staffChannel) {
   const settings = trpc.catalog.settings.useQuery();
-  // As duas operações são seguras de repetir (server/routers/admin/kitchen.ts).
+  // As duas operações são seguras de repetir (server/db/kitchenReady.ts).
   const resilience = offlineResilienceMutationOptions(Boolean(settings.data?.offlineResilienceEnabled));
   const [feedback, setFeedback] = useState<KitchenFeedback | null>(null);
   // "Último" é o último DIGITADO, não o último confirmado: com a rede lenta, o
@@ -32,12 +53,12 @@ export function useKitchenReady(queue: KitchenOrder[]) {
     return () => clearTimeout(timer);
   }, [feedback]);
 
-  const refresh = () => void utils.admin.operationalSnapshot.invalidate();
+  const refresh = channel.useRefresh();
   const onError = (error: { message: string }) => { refresh(); setFeedback({ tone: "error", text: error.message }); };
-  const undo = (orderId: number) => { lastMarkedRef.current = null; undoReady.mutate({ orderId, deviceId: getDeviceId() }); };
+  const undo = (orderId: number) => { lastMarkedRef.current = null; undoReady.mutate({ orderId, ...channel.origin() }); };
   const labelOf = (orderId: number) => labelsRef.current.get(orderId) ?? `Pedido ${kitchenNumber(orderId)}`;
 
-  const markReady = trpc.admin.markOrderReady.useMutation({
+  const markReady = channel.useMarkReady({
     ...resilience,
     onSuccess: (_result, { orderId }) => {
       pendingRef.current.delete(orderId);
@@ -52,7 +73,7 @@ export function useKitchenReady(queue: KitchenOrder[]) {
       onError(error);
     },
   });
-  const undoReady = trpc.admin.undoOrderReady.useMutation({
+  const undoReady = channel.useUndoReady({
     ...resilience,
     onSuccess: (_result, { orderId }) => {
       refresh();
@@ -67,8 +88,8 @@ export function useKitchenReady(queue: KitchenOrder[]) {
     setFeedback({ tone: "waiting", text: `Marcando o pedido ${kitchenNumber(order.id)}…` });
     lastMarkedRef.current = order.id;
     pendingRef.current.add(order.id);
-    mutateReady({ orderId: order.id, deviceId: getDeviceId() });
-  }, [mutateReady]);
+    mutateReady({ orderId: order.id, ...channel.origin() });
+  }, [mutateReady, channel]);
   const markNumber = (number: number) => {
     const matches = queue.filter(order => kitchenNumber(order.id) === number);
     if (matches.length === 1) markOrder(matches[0]);

@@ -3,7 +3,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { categories, orderItems, orderStatusHistory, orders, products, restaurantSettings, restaurantTables, tableSessions } from "../drizzle/schema";
 import type { TrpcContext } from "./_core/context";
 import { createTable, getDb, getOperationalOrders } from "./db";
-import { UNDO_READY_MS, adminKitchenRouter } from "./routers/admin/kitchen";
+import { UNDO_READY_MS } from "./db/kitchenReady";
+import { adminKitchenRouter } from "./routers/admin/kitchen";
 import { adminOrdersRouter } from "./routers/admin/orders";
 import { adminTablesRouter } from "./routers/admin/tables";
 

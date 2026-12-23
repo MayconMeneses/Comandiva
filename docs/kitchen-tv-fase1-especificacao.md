@@ -1,6 +1,8 @@
 # Comandiva Kitchen TV: especificação técnica (Fase 1)
 
-22/12/2026. Base: [auditoria da Fase 0](kitchen-tv-auditoria-fase0.md). A **entrega A está programada** (seção 11), sem publicar. O resto é só definição.
+22/12/2026. Base: [auditoria da Fase 0](kitchen-tv-auditoria-fase0.md). A **entrega A está programada** (seção 11), sem publicar.
+
+> **Atualização (Prompt 2.1, 22/12/2026):** as entregas B e C foram programadas. Quem autoriza o aparelho é o **Master**, não o admin do restaurante. Onde as seções 2, 3, 5, 6, 7 e 11 divergirem, vale o [relatório da entrega C](kitchen-tv-fase2-relatorio.md).
 
 ## 1. Regras de negócio
 
