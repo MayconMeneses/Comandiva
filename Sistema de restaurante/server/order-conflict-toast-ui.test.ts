@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Prova o comportamento novo do onError de updateOrderStatus em OrderCard
- * (RestaurantOrders.tsx), QueueCard (Kitchen.tsx), OrderStatusActions
+ * (RestaurantOrders.tsx), ReadyOrdersNotice (idem), OrderStatusActions
  * (OrderManagement.tsx, /admin e /admin/pedidos) e OrderActions
  * (OrdersTable.tsx, Visão Geral): um erro CONFLICT (outro dispositivo já
  * mudou o pedido — ver updateOrderStatus, server/routers/admin/orders.ts)
@@ -33,6 +33,7 @@ vi.mock("@/lib/trpc", () => ({
   trpc: {
     useUtils: () => ({ admin: { operationalSnapshot: { invalidate: invalidateMock }, orders: { invalidate: invalidateMock }, dashboard: { invalidate: invalidateMock } } }),
     admin: {
+      kitchenTv: { useQuery: () => ({ data: undefined }) },
       updateOrderStatus: {
         useMutation: (opts: { onSuccess?: () => void; onError?: (error: { message: string; data?: { code?: string } }) => void }) => {
           capturedOnError = opts.onError;
@@ -49,11 +50,25 @@ vi.mock("@/lib/trpc", () => ({
 vi.mock("@/lib/deviceId", () => ({ getDeviceId: () => "device-test-123" }));
 
 import { OrderCard } from "../client/src/pages/RestaurantOrders";
-import { QueueCard } from "../client/src/pages/Kitchen";
+import { ReadyOrdersNotice } from "../client/src/components/ReadyOrdersNotice";
+import { KitchenCard } from "../client/src/components/kitchen/KitchenCard";
 import { OrderStatusActions } from "../client/src/components/OrderManagement";
 import { OrderActions } from "../client/src/components/admin/OrdersTable";
 
 const BASE_ORDER = { id: 1, publicCode: "PX-TEST01", customerName: "Cliente Teste", customerPhone: "85999990000", fulfillmentType: "PICKUP" as const, origin: "SITE", tableLabel: null, status: "PENDING", totalCents: 1000, createdAt: Date.now(), acceptedAt: null, preparingAt: null, customerNote: null, items: [{ id: 1, productName: "Produto", quantity: 1, note: null }] };
+
+describe("complementos do item (ponto da carne, extras)", () => {
+  afterEach(() => cleanup());
+  const order = { ...BASE_ORDER, status: "ACCEPTED", items: [{ id: 1, productName: "Bacon da Casa", quantity: 2, note: "sem picles", addons: [{ id: 5, addonOptionName: "Bem passada" }] }] };
+
+  it("aparecem no cartão da cozinha e no do painel de pedidos", () => {
+    render(createElement(KitchenCard, { order }));
+    expect(screen.getByText(/Bem passada/)).toBeTruthy();
+    cleanup();
+    render(createElement(OrderCard, { order }));
+    expect(screen.getByText(/Bem passada/)).toBeTruthy();
+  });
+});
 
 describe("toast de conflito em updateOrderStatus (painel da equipe)", () => {
   beforeEach(() => { vi.clearAllMocks(); capturedOnError = undefined; mutateMocks.current = null; });
@@ -78,14 +93,14 @@ describe("toast de conflito em updateOrderStatus (painel da equipe)", () => {
     expect(toastErrorMock).not.toHaveBeenCalled();
   });
 
-  it("QueueCard (Kitchen.tsx): erro CONFLICT mostra o mesmo toast específico", () => {
-    render(createElement(QueueCard, { order: { ...BASE_ORDER, status: "ACCEPTED" }, position: 1 }));
-    fireEvent.click(screen.getByRole("button", { name: /Iniciar produção/i }));
+  it("ReadyOrdersNotice (aviso de pronto no painel): erro CONFLICT atualiza a tela e mostra a mensagem do servidor", () => {
+    render(createElement(ReadyOrdersNotice, { orders: [{ ...BASE_ORDER, status: "READY_FOR_PICKUP", readyAt: Date.now() }] }));
+    fireEvent.click(screen.getByRole("button", { name: /Concluir retirada/i }));
     expect(capturedOnError).toBeTypeOf("function");
 
-    capturedOnError!({ message: "erro genérico qualquer", data: { code: "CONFLICT" } });
+    capturedOnError!({ message: "Esse pedido já foi atualizado", data: { code: "CONFLICT" } });
     expect(invalidateMock).toHaveBeenCalled();
-    expect(toastErrorMock).toHaveBeenCalledWith("Esse pedido já foi atualizado — a tela foi atualizada com o status mais recente.");
+    expect(toastErrorMock).toHaveBeenCalledWith("Esse pedido já foi atualizado");
   });
 
   it("advance()/next() mandam expectedStatus e deviceId na mutation, não só orderId/status", () => {

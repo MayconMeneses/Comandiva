@@ -15,7 +15,8 @@ import type { TrpcContext } from "./_core/context";
 const licenseMocks = vi.hoisted(() => ({ getLicenseSnapshot: vi.fn() }));
 vi.mock("./_core/license", () => licenseMocks);
 vi.mock("./db", () => ({
-  getAdminOrders: vi.fn().mockResolvedValue([]),
+  getOperationalOrders: vi.fn().mockResolvedValue([]),
+  getRecentCancellations: vi.fn().mockResolvedValue([]),
   listTablesWithOpenSessions: vi.fn().mockResolvedValue([]),
   listPendingServiceRequests: vi.fn().mockResolvedValue([]),
 }));

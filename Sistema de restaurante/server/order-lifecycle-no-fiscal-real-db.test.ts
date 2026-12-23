@@ -103,7 +103,8 @@ describe.skipIf(!process.env.DATABASE_URL)("ciclo de vida do pedido — sem nota
     const db = await getDb();
     for (const [from, to] of steps) {
       const result = await admin.updateOrderStatus({ orderId, status: to as never, expectedStatus: from as never });
-      expect(result?.status).toBe(to);
+      // Aceitar já põe o pedido em produção.
+      expect(result?.status).toBe(to === "ACCEPTED" ? "PREPARING" : to);
     }
     const [finalRow] = await db!.select().from(orders).where(eq(orders.id, orderId));
     expect(finalRow.status).toBe(steps[steps.length - 1][1]);
@@ -112,11 +113,10 @@ describe.skipIf(!process.env.DATABASE_URL)("ciclo de vida do pedido — sem nota
     return { jobs, docs };
   }
 
-  it("retirada em dinheiro: PENDING → ACCEPTED → PREPARING → READY_FOR_PICKUP → COMPLETED, 1 comprovante (no aceite) e 0 documentos fiscais", async () => {
+  it("retirada em dinheiro: PENDING → aceite (já em produção) → READY_FOR_PICKUP → COMPLETED, 1 comprovante (no aceite) e 0 documentos fiscais", async () => {
     const orderId = await createOrder("PICKUP");
     const { jobs, docs } = await runLifecycle(orderId, [
       ["PENDING", "ACCEPTED"],
-      ["ACCEPTED", "PREPARING"],
       ["PREPARING", "READY_FOR_PICKUP"],
       ["READY_FOR_PICKUP", "COMPLETED"],
     ]);
@@ -128,7 +128,6 @@ describe.skipIf(!process.env.DATABASE_URL)("ciclo de vida do pedido — sem nota
     const orderId = await createOrder("DELIVERY");
     const { jobs, docs } = await runLifecycle(orderId, [
       ["PENDING", "ACCEPTED"],
-      ["ACCEPTED", "PREPARING"],
       ["PREPARING", "OUT_FOR_DELIVERY"],
       ["OUT_FOR_DELIVERY", "COMPLETED"],
     ]);

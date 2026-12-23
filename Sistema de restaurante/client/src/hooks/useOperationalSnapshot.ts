@@ -37,10 +37,13 @@ export function resolveOperationalSnapshotState<TError>(
  * cada uma com sua própria cópia) — único lugar que precisa saber de cache
  * offline (Fase A).
  */
-export function useOperationalSnapshot(options: { enabled: boolean; ordersLimit?: number }) {
-  const query = trpc.admin.operationalSnapshot.useQuery(options.ordersLimit !== undefined ? { ordersLimit: options.ordersLimit } : undefined, {
+export function useOperationalSnapshot(options: { enabled: boolean }) {
+  const query = trpc.admin.operationalSnapshot.useQuery(undefined, {
     enabled: options.enabled,
     refetchInterval: 10000,
+    // Sem isto a consulta para quando a aba fica atrás de outra — e o aviso
+    // sonoro de pedido novo depende dela justamente nesse momento.
+    refetchIntervalInBackground: true,
   });
 
   // Write-through: salva toda busca bem-sucedida, sem esperar ficar offline

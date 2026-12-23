@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { orderItems, orders, restaurantTables, tableBillPayments, tableSessions } from "../drizzle/schema";
 import { getDb } from "./db/client";
-import { closeTableSession, createTable, getOrOpenSessionForTable, recordBillPayment } from "./db";
+import { cancelTableSession, closeTableSession, createTable, getOrOpenSessionForTable, recordBillPayment } from "./db";
 import { insertPricedOrder } from "./routers/order";
 import { adminOrdersRouter } from "./routers/admin/orders";
 import type { TrpcContext } from "./_core/context";
@@ -21,12 +21,15 @@ import type { TrpcContext } from "./_core/context";
  * banco real): um deadlock exige um CICLO — T1 segura A e quer B, T2 segura
  * B e quer A. Das 5 funções de tableSessions.ts, todas travam a linha da
  * MESA (lockTableRow/restaurantTables) como primeiríssima operação da
- * transação; só UMA delas (closeTableSession) toca `orders` depois disso —
- * as outras 4 (getOrOpenSessionForTable, requestSessionBill,
- * reopenTableSession, cancelTableSession) nunca tocam `orders` dentro da
+ * transação; só DUAS delas (closeTableSession e cancelTableSession, esta
+ * desde 2026-12-22) tocam `orders` depois disso, sempre nessa mesma ordem —
+ * as outras 3 (getOrOpenSessionForTable, requestSessionBill,
+ * reopenTableSession) nunca tocam `orders` dentro da
  * transação, então não têm como formar ciclo com updateOrderStatus (que só
- * trava `orders`, nunca `restaurantTables`). Isso deixa exatamente UM par
- * capaz de disputar duas tabelas em ordens "opostas" na aparência —
+ * trava `orders`, nunca `restaurantTables`). cancelTableSession trava os
+ * pedidos pela chave primária, não pelo índice de status, e tem teste próprio
+ * no fim deste arquivo. O outro par capaz de disputar duas tabelas em ordens
+ * "opostas" na aparência é
  * closeTableSession (restaurantTables → orders) vs. updateOrderStatus (só
  * orders) — mas como updateOrderStatus nunca pede restaurantTables, a
  * dependência é sempre unidirecional (closeTableSession pode esperar
@@ -128,7 +131,40 @@ describe.skipIf(!process.env.DATABASE_URL)("Fase 6 — auditoria de deadlock: cl
     expect(statusResult.status).toBe("fulfilled");
 
     const [finalOrder] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    expect(finalOrder?.status).toBe("ACCEPTED");
+    expect(finalOrder?.status).toBe("PREPARING"); // aceitar já põe em produção
     expect(finalOrder?.paymentStatus).toBe("PAID");
   });
+
+  it("cancelTableSession × updateOrderStatus nos MESMOS pedidos, 15 vezes: nunca deadlock, e todos terminam cancelados", async () => {
+    const db = await getDb();
+    if (!db) throw new Error("getDb() retornou null inesperadamente.");
+    const tableId = await createTable({ label: "Mesa de teste (deadlock cancelar)", sector: "Teste", capacity: 4 });
+    createdTableIds.push(tableId);
+    const caller = adminOrdersRouter.createCaller(adminContext);
+
+    for (let round = 0; round < 15; round++) {
+      const session = await getOrOpenSessionForTable(tableId);
+      createdSessionIds.push(session.id);
+      const now = Date.now();
+      const ids: number[] = [];
+      for (let index = 0; index < 3; index++) {
+        const result = await db.insert(orders).values({ publicCode: `DL${String(now).slice(-7)}-${round}-${index}`, customerId: 999999, customerName: "Cliente de teste (deadlock)", customerPhone: "85999990000", fulfillmentType: "DINE_IN", tableSessionId: session.id, status: "PENDING", subtotalCents: 1000, totalCents: 1000, createdAt: now, updatedAt: now });
+        ids.push(Number(result[0].insertId));
+      }
+      insertedOrderIds.push(...ids);
+
+      const [cancelResult, ...statusResults] = await Promise.allSettled([
+        cancelTableSession(session.id, null),
+        ...ids.map(orderId => caller.updateOrderStatus({ orderId, status: "ACCEPTED" })),
+      ]);
+
+      expect(cancelResult.status).toBe("fulfilled");
+      for (const outcome of statusResults) {
+        // Legítimo perder a corrida: o pedido já estava cancelado. Deadlock, nunca.
+        if (outcome.status === "rejected") expect(String((outcome.reason as Error).message)).toMatch(/Não é possível alterar de/);
+      }
+      const rows = await db.select({ status: orders.status }).from(orders).where(inArray(orders.id, ids));
+      expect(rows.map(row => row.status)).toEqual(["CANCELLED", "CANCELLED", "CANCELLED"]);
+    }
+  }, 30_000);
 });

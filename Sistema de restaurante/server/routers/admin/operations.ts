@@ -1,7 +1,5 @@
-import { z } from "zod";
-import { getAdminOrders, listPendingServiceRequests, listTablesWithOpenSessions } from "../../db";
+import { getOperationalOrders, getRecentCancellations, listPendingServiceRequests, listTablesWithOpenSessions } from "../../db";
 import { requireAnyFeature, restaurantProcedure, router } from "../../_core/trpc";
-import { getOrderHistoryFloor } from "../../_core/orderHistoryWindow";
 
 /**
  * Orquestra 3 leituras que hoje são consultadas juntas, no mesmo instante, na
@@ -21,15 +19,19 @@ import { getOrderHistoryFloor } from "../../_core/orderHistoryWindow";
  * garçom via API, contornando a UI. Achado numa varredura, 2026-09-24 — mesmo
  * princípio já documentado no projeto: recurso pago bloqueado de fato no
  * backend, nunca só escondido no frontend.
+ *
+ * Sem a janela de 24 h do atendente (getOrderHistoryFloor), de propósito: aqui
+ * só há pedido em aberto e cancelamento recente, que a equipe precisa resolver
+ * seja qual for a idade. O histórico (admin.orders/orderDetail) segue limitado.
  */
 export const adminOperationsRouter = router({
-  operationalSnapshot: restaurantProcedure.use(requireAnyFeature(["kitchen", "tables_qr"])).input(z.object({ ordersLimit: z.number().int().min(1).max(100).default(80) }).optional()).query(async ({ input, ctx }) => {
-    const floor = await getOrderHistoryFloor(ctx);
-    const [orders, tables, pendingServiceRequests] = await Promise.all([
-      getAdminOrders({ limit: input?.ordersLimit ?? 80, startAt: floor }),
+  operationalSnapshot: restaurantProcedure.use(requireAnyFeature(["kitchen", "tables_qr"])).query(async () => {
+    const [orders, recentCancellations, tables, pendingServiceRequests] = await Promise.all([
+      getOperationalOrders(),
+      getRecentCancellations(),
       listTablesWithOpenSessions(),
       listPendingServiceRequests(),
     ]);
-    return { orders, tables, pendingServiceRequests };
+    return { orders, recentCancellations, tables, pendingServiceRequests };
   }),
 });

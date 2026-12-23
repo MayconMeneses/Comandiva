@@ -20,6 +20,7 @@ export const CLIENT_ROUTES: Record<string, string> = {
   "/meus-dados": "Meus dados — Comandiva",
   "/painel-pedidos": "Painel de pedidos — Comandiva",
   "/cozinha": "Cozinha — Comandiva",
+  "/cozinha/tv": "TV da cozinha — Comandiva",
   "/mesa/:token": "Mesa — Comandiva",
   "/suporte/entrar": "Suporte — Comandiva",
   "/admin": "Administração — Comandiva",

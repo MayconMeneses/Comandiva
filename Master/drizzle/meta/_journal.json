@@ -141,6 +141,20 @@
       "when": 1797964215782,
       "tag": "0019_limpa_totp_antigo",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1797975848272,
+      "tag": "0020_kitchen_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1797983228956,
+      "tag": "0021_kitchen_devices",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `subscription_cache` ADD `kitchenTvJson` text;

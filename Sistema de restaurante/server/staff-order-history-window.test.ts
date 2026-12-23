@@ -8,6 +8,8 @@ import type { TrpcContext } from "./_core/context";
  */
 const mocks = vi.hoisted(() => ({
   getAdminOrders: vi.fn(),
+  getOperationalOrders: vi.fn(),
+  getRecentCancellations: vi.fn(),
   getOrderWithDetails: vi.fn(),
   getStaffPermissionsByUserId: vi.fn(),
   listTablesWithOpenSessions: vi.fn().mockResolvedValue([]),
@@ -16,6 +18,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./db", () => ({
   getAdminOrders: mocks.getAdminOrders,
+  getOperationalOrders: mocks.getOperationalOrders,
+  getRecentCancellations: mocks.getRecentCancellations,
   getOrderWithDetails: mocks.getOrderWithDetails,
   getStaffPermissionsByUserId: mocks.getStaffPermissionsByUserId,
   listTablesWithOpenSessions: mocks.listTablesWithOpenSessions,
@@ -87,8 +91,13 @@ describe("admin.orders / orderDetail / operationalSnapshot para o atendente", ()
     await expect(appRouter.createCaller(ctxFor({ user: user("admin") as never })).admin.orderDetail({ orderId: 1 })).resolves.toMatchObject({ id: 1 });
   });
 
-  it("operationalSnapshot (painel de pedidos): só as últimas 24 h pro atendente", async () => {
-    await appRouter.createCaller(ctxFor({ user: user("staff") as never })).admin.operationalSnapshot();
-    expect(mocks.getAdminOrders.mock.calls[0][0].startAt).toBeGreaterThan(Date.now() - STAFF_ORDER_WINDOW_MS - 1000);
+  // Mudou em 2026-12-22 (etapa 1 da cozinha, aprovada pelo dono): a janela é do
+  // HISTÓRICO; pedido em aberto há mais de 24 h precisa aparecer pra ser resolvido.
+  it("operationalSnapshot (painel de pedidos): atendente vê todo pedido em aberto, sem passar pela consulta de histórico", async () => {
+    const open = { id: 1, status: "ACCEPTED", createdAt: Date.now() - 48 * 3600_000 };
+    mocks.getOperationalOrders.mockResolvedValueOnce([open]);
+    const result = await appRouter.createCaller(ctxFor({ user: user("staff") as never })).admin.operationalSnapshot();
+    expect(result.orders).toEqual([open]);
+    expect(mocks.getAdminOrders).not.toHaveBeenCalled();
   });
 });

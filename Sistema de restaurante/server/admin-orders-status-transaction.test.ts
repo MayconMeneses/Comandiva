@@ -26,7 +26,10 @@ const mocks = vi.hoisted(() => ({
   getDashboardMetrics: vi.fn(),
   getRevenueTrend: vi.fn(),
   getStoreSettings: vi.fn(),
+  getLicenseSnapshot: vi.fn(),
 }));
+
+vi.mock("./_core/license", async importOriginal => ({ ...(await importOriginal<typeof import("./_core/license")>()), getLicenseSnapshot: mocks.getLicenseSnapshot }));
 
 vi.mock("./db", () => ({
   getDb: mocks.getDb,
@@ -105,6 +108,7 @@ describe("admin.updateOrderStatus — transação", () => {
   const printQueueOriginal = ENV.printQueueEnabled;
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getLicenseSnapshot.mockResolvedValue({ features: ["kitchen"], kitchenTv: { allowed: true, mode: "BOTH" } });
     ENV.printQueueEnabled = true; // os testes desta describe cobrem a fila ligada
   });
   afterEach(() => { ENV.printQueueEnabled = printQueueOriginal; });
@@ -123,6 +127,17 @@ describe("admin.updateOrderStatus — transação", () => {
       { kind: "insert", table: orderStatusHistory },
     ]);
     expect(mocks.getOrderWithDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it("modalidade só TV: aceitar o pedido NÃO grava print_jobs", async () => {
+    mocks.getLicenseSnapshot.mockResolvedValue({ features: ["kitchen"], kitchenTv: { allowed: true, mode: "TV" } });
+    const stub = makeFakeDb({ currentOrder: BASE_ORDER });
+    mocks.getDb.mockResolvedValue(stub.db);
+    mocks.getOrderWithDetails.mockResolvedValue({ ...BASE_ORDER, status: "ACCEPTED" });
+
+    await adminOrdersRouter.createCaller(adminContext).updateOrderStatus({ orderId: 10, status: "ACCEPTED" });
+
+    expect(stub.calls.map(call => call.table)).toEqual([orders, orderStatusHistory]);
   });
 
   it("caminho feliz: grava orders + order_status_history na mesma transação, sem quebrar nada", async () => {
@@ -251,7 +266,8 @@ describe("admin.updateOrderStatus — transação", () => {
     const caller = adminOrdersRouter.createCaller(adminContext);
     await caller.updateOrderStatus({ orderId: 10, status: "ACCEPTED", deviceId: "device-abc123" });
     const historyInsert = stub.calls.find(call => call.table === orderStatusHistory);
-    expect((historyInsert?.payload as { deviceId?: string }).deviceId).toBe("device-abc123");
+    // O aceite grava dois passos (ACCEPTED e PREPARING): os dois levam o aparelho.
+    expect((historyInsert?.payload as Array<{ deviceId?: string }>).map(entry => entry.deviceId)).toEqual(["device-abc123", "device-abc123"]);
 
     vi.clearAllMocks();
     const stub2 = makeFakeDb({ currentOrder: BASE_ORDER });
@@ -259,7 +275,7 @@ describe("admin.updateOrderStatus — transação", () => {
     mocks.getOrderWithDetails.mockResolvedValue({ ...BASE_ORDER, status: "ACCEPTED" });
     await caller.updateOrderStatus({ orderId: 10, status: "ACCEPTED" });
     const historyInsert2 = stub2.calls.find(call => call.table === orderStatusHistory);
-    expect((historyInsert2?.payload as { deviceId?: string | null }).deviceId).toBeNull();
+    expect((historyInsert2?.payload as Array<{ deviceId?: string | null }>).map(entry => entry.deviceId)).toEqual([null, null]);
   });
 });
 

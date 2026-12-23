@@ -11,6 +11,8 @@ const NAV_ITEMS = [
   // Mesma área que o servidor exige em masterPanel.dashboard (números de cobrança/MRR).
   { label: "Dashboard", path: "/painel", area: "billing" },
   { label: "Restaurantes", path: "/restaurantes", area: "restaurantes" },
+  // Só o Comandiva tem cozinha na TV.
+  { label: "Aparelhos da cozinha", path: "/aparelhos", area: "restaurantes", system: "comandiva" },
   { label: "Planos", path: "/planos", area: "planos" },
   { label: "Auditoria", path: "/auditoria", area: "auditoria" },
   { label: "Equipe", path: "/equipe", area: "equipe" },
@@ -95,7 +97,7 @@ export function PanelLayout({ children }: { children: React.ReactNode }) {
           </div>
         ) : null}
         <nav className="mt-4 flex flex-col gap-1">
-          {NAV_ITEMS.filter(item => !item.area || admin.permissions.includes(item.area)).map(item => (
+          {NAV_ITEMS.filter(item => (!item.area || admin.permissions.includes(item.area)) && (!("system" in item) || item.system === system)).map(item => (
             <Link
               key={item.path}
               href={item.path}

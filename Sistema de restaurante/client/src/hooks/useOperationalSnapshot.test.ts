@@ -12,7 +12,7 @@ function businessError(code: string): TRPCClientError<never> {
   return TRPCClientError.from({ error: { code: -32600, message: "erro de negócio", data: { code, httpStatus: 400, path: "admin.operationalSnapshot" } } });
 }
 
-const SNAPSHOT: OperationalSnapshot = { orders: [], tables: [], pendingServiceRequests: [] };
+const SNAPSHOT: OperationalSnapshot = { orders: [], recentCancellations: [], tables: [], pendingServiceRequests: [] };
 const refetch = vi.fn();
 
 describe("resolveOperationalSnapshotState", () => {

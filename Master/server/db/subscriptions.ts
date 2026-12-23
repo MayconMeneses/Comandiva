@@ -6,6 +6,8 @@ import { applyGatewayPreapprovalAction, cancelPreapprovalIdempotent } from "./pr
 import { ENV, commercialHomeUrl } from "../_core/env";
 import { getPlanByKey } from "./plans";
 import { chargedPriceCents, isAccessBlocked, isTecnocelPlan } from "./clientBilling";
+import { KITCHEN_FEATURE, readKitchenSettings } from "./kitchenTv";
+import { effectiveKitchenTv, type KitchenMode } from "../../shared/kitchenTv";
 import { PLATFORM_NAME } from "../../shared/branding";
 import { sendEmailAsync } from "../_core/emailService";
 import {
@@ -715,6 +717,8 @@ export type LicenseSnapshot = {
   // que vai mudar e quando (nunca usado pra decidir acesso agora).
   scheduledPlanKey: string | null;
   scheduledPlanName: string | null;
+  /** Só no Comandiva: TV da cozinha liberada e modalidade em vigor. À parte de features, que são do plano. */
+  kitchenTv?: { allowed: boolean; mode: KitchenMode };
 };
 
 /**
@@ -770,6 +774,14 @@ export async function computeSnapshotForRestaurant(restaurantId: number): Promis
   const blocked = isAccessBlocked({ status: subscription.status, pastDueBlocked: isPastDueBlocked, freeOfCharge });
   const currentPlanFeatureIds = blocked ? new Set<string>() : new Set(allPlanFeatures.filter(row => row.planId === plan.id).map(row => row.featureId));
 
+  // Exceção de um plano sem cozinha: libera também o recurso, que dá o painel onde chega o aviso de "pronto".
+  let kitchenTv: LicenseSnapshot["kitchenTv"];
+  if (plan.systemKey === "comandiva") {
+    const planEligible = allPlanFeatures.some(row => row.planId === plan.id && row.featureId === KITCHEN_FEATURE);
+    kitchenTv = effectiveKitchenTv({ settings: await readKitchenSettings(db, restaurantId), planEligible, blocked });
+    if (kitchenTv.allowed) currentPlanFeatureIds.add(KITCHEN_FEATURE);
+  }
+
   const includedFeatures: string[] = [];
   const lockedFeatures: LicenseSnapshot["lockedFeatures"] = {};
 
@@ -805,5 +817,6 @@ export async function computeSnapshotForRestaurant(restaurantId: number): Promis
     syncedAt: Date.now(),
     scheduledPlanKey: scheduledPlan?.key ?? null,
     scheduledPlanName: scheduledPlan?.name ?? null,
+    ...(kitchenTv ? { kitchenTv } : {}),
   };
 }

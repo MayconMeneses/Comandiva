@@ -104,3 +104,35 @@ describe("buildSnapshot — fail-open (via forceSyncLicense, sem sincronização
     expect(snapshot.features).toContain("tables_qr");
   });
 });
+
+describe("cozinha na TV: o que o Master informa", () => {
+  const answer = (kitchenTv?: unknown) => (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, json: async () => ({ result: { data: { ...validSnapshotBody.result.data, ...(kitchenTv === undefined ? {} : { kitchenTv }) } } }) });
+  const synced = { planKey: "premium", planName: "Premium", status: "active", featuresJson: "[]", limitsJson: "{}", lockedFeaturesJson: "{}", currentPeriodEnd: 1, syncedAt: 1, lastSyncOk: true };
+  beforeEach(() => { vi.clearAllMocks(); mocks.getOrCreateLicenseCache.mockResolvedValue({ lastSyncOk: false }); });
+
+  it("grava a modalidade recebida", async () => {
+    answer({ allowed: true, mode: "TV" });
+    await forceSyncLicense();
+    expect(mocks.upsertLicenseCache).toHaveBeenCalledWith(expect.objectContaining({ kitchenTvJson: '{"allowed":true,"mode":"TV"}' }));
+  });
+
+  it("Master antigo ou valor desconhecido: o plano sincroniza e a TV fica fechada", async () => {
+    for (const value of [undefined, { allowed: true, mode: "HOLOGRAMA" }]) {
+      answer(value);
+      await forceSyncLicense();
+      expect(mocks.upsertLicenseCache).toHaveBeenLastCalledWith(expect.objectContaining({ planKey: "premium", kitchenTvJson: null }));
+    }
+  });
+
+  it("nunca sincronizou: recursos liberados, TV fechada; Master fora do ar: vale o último estado", async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("fora do ar"));
+    const never = await forceSyncLicense();
+    expect(never.features).toContain("kitchen");
+    expect(never.kitchenTv).toEqual({ allowed: false, mode: "PRINT" });
+    mocks.getOrCreateLicenseCache.mockResolvedValue({ ...synced, kitchenTvJson: '{"allowed":true,"mode":"BOTH"}' });
+    expect((await forceSyncLicense()).kitchenTv).toEqual({ allowed: true, mode: "BOTH" });
+    mocks.getOrCreateLicenseCache.mockResolvedValue({ ...synced, kitchenTvJson: null });
+    expect((await forceSyncLicense()).kitchenTv).toEqual({ allowed: false, mode: "PRINT" });
+    expect(mocks.upsertLicenseCache).not.toHaveBeenCalled();
+  });
+});

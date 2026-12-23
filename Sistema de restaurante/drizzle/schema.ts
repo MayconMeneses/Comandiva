@@ -505,6 +505,9 @@ export const orders = mysqlTable(
     // Marca a entrada em PREPARING — dá ao card seu próprio cronômetro de
     // produção (20/40min), separado do tempo entre aceite e início do preparo.
     preparingAt: bigint("preparingAt", { mode: "number", unsigned: true }),
+    // Quando a cozinha terminou. Na entrega é o único sinal de "pronto": o
+    // status segue PREPARING até o entregador sair (server/routers/admin/kitchen.ts).
+    readyAt: bigint("readyAt", { mode: "number", unsigned: true }),
     completedAt: bigint("completedAt", { mode: "number", unsigned: true }),
     cancelledAt: bigint("cancelledAt", { mode: "number", unsigned: true }),
     createdAt: bigint("createdAt", { mode: "number", unsigned: true }).notNull(),
@@ -886,10 +889,51 @@ export const subscriptionCache = mysqlTable("subscription_cache", {
   // pra decidir acesso (o plano/entitlements atuais valem até currentPeriodEnd).
   scheduledPlanKey: varchar("scheduledPlanKey", { length: 40 }),
   scheduledPlanName: varchar("scheduledPlanName", { length: 80 }),
+  // TV da cozinha e modalidade, definidas no Master. Nulo: o Master ainda não informa.
+  kitchenTvJson: text("kitchenTvJson"),
   lastSyncOk: boolean("lastSyncOk").notNull().default(false),
   syncedAt: bigint("syncedAt", { mode: "number", unsigned: true }),
   updatedAt: bigint("updatedAt", { mode: "number", unsigned: true }).notNull(),
 });
+
+/**
+ * TVs da cozinha autorizadas. O `id` é o do cadastro no Master, que autoriza e revoga; aqui fica só o necessário para
+ * recusar o aparelho em toda operação, mesmo com o Master fora do ar.
+ */
+export const kitchenDevices = mysqlTable("kitchen_devices", {
+  id: int("id").primaryKey(),
+  name: varchar("name", { length: 60 }).notNull(),
+  pairedAt: bigint("pairedAt", { mode: "number", unsigned: true }).notNull(),
+  revokedAt: bigint("revokedAt", { mode: "number", unsigned: true }),
+});
+
+/** Liga o navegador que mostra o código (segredo em cookie) ao pedido no Master. Ver o código na tela não dá acesso. */
+export const kitchenPairings = mysqlTable("kitchen_pairings", {
+  id: int("id").autoincrement().primaryKey(),
+  secretHash: varchar("secretHash", { length: 64 }).notNull().unique(),
+  masterRequestId: int("masterRequestId").notNull(),
+  createdAt: bigint("createdAt", { mode: "number", unsigned: true }).notNull(),
+}, table => [index("kitchen_pairings_created_idx").on(table.createdAt)]);
+
+/**
+ * Credenciais da TV, só em hash. Cada renovação cria uma linha nova (`parentId`) e aposenta a anterior (`replacedAt`).
+ * `firstUsedAt` diz se a credencial chegou mesmo ao aparelho: separa "a resposta se perdeu" de "alguém copiou".
+ */
+export const kitchenDeviceSessions = mysqlTable("kitchen_device_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  deviceId: int("deviceId").notNull().references(() => kitchenDevices.id, { onDelete: "cascade" }),
+  parentId: int("parentId"),
+  accessHash: varchar("accessHash", { length: 64 }).notNull().unique(),
+  refreshHash: varchar("refreshHash", { length: 64 }).notNull().unique(),
+  accessExpiresAt: bigint("accessExpiresAt", { mode: "number", unsigned: true }).notNull(),
+  expiresAt: bigint("expiresAt", { mode: "number", unsigned: true }).notNull(),
+  createdAt: bigint("createdAt", { mode: "number", unsigned: true }).notNull(),
+  firstUsedAt: bigint("firstUsedAt", { mode: "number", unsigned: true }),
+  replacedAt: bigint("replacedAt", { mode: "number", unsigned: true }),
+}, table => [
+  index("kitchen_device_sessions_parent_idx").on(table.parentId),
+  index("kitchen_device_sessions_expires_idx").on(table.expiresAt),
+]);
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

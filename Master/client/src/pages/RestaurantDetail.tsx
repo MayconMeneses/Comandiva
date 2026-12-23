@@ -1,5 +1,7 @@
 import { ActiveSupportSessions } from "@/components/ActiveSupportSessions";
 import { PanelLayout } from "@/components/PanelLayout";
+import { KitchenTvForm } from "@/components/KitchenTvForm";
+import { KitchenDevices } from "@/components/kitchen-devices/KitchenDevices";
 import { MonthlyPriceForm } from "@/components/MonthlyPriceForm";
 import { TecnocelDelete } from "@/components/TecnocelDelete";
 import { TecnocelReleaseEmail } from "@/components/TecnocelReleaseEmail";
@@ -63,7 +65,7 @@ export default function RestaurantDetail() {
   const [rotatedApiKey, setRotatedApiKey] = useState<string | null>(null);
   const [copiedRotatedKey, setCopiedRotatedKey] = useState(false);
 
-  const invalidate = () => { void utils.masterPanel.restaurants.detail.invalidate({ restaurantId }); void utils.masterPanel.restaurants.list.invalidate(); };
+  const invalidate = () => { void utils.masterPanel.restaurants.detail.invalidate({ restaurantId }); void utils.masterPanel.restaurants.list.invalidate(); void utils.masterPanel.kitchenTv.get.invalidate({ restaurantId }); };
   const assignPlan = trpc.masterPanel.restaurants.assignPlan.useMutation({ onSuccess: () => { invalidate(); setPendingPlan(null); } });
   const updateStatus = trpc.masterPanel.restaurants.updateSubscriptionStatus.useMutation({ onSuccess: () => { invalidate(); setPendingStatus(null); } });
   const updateDeploymentUrl = trpc.masterPanel.restaurants.updateDeploymentUrl.useMutation({ onSuccess: invalidate });
@@ -302,6 +304,8 @@ export default function RestaurantDetail() {
           <p><span className="text-ink-soft">Status da assinatura:</span> <Badge status={subscription.subscription.status}>{subscription.subscription.status}</Badge></p>
           <p><span className="text-ink-soft">Período atual até:</span> {new Date(subscription.subscription.currentPeriodEnd).toLocaleDateString("pt-BR")}</p>
           {restaurant.systemKey === "tecnocel" ? <MonthlyPriceForm key={restaurant.monthlyPriceCents ?? "plano"} restaurantId={restaurantId} currentCents={restaurant.monthlyPriceCents ?? null} planCents={subscription.plan.priceCents} onDone={() => void detail.refetch()} /> : null}
+          {restaurant.systemKey === "comandiva" ? <KitchenTvForm restaurantId={restaurantId} onChanged={invalidate} /> : null}
+          {restaurant.systemKey === "comandiva" ? <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer font-semibold">Aparelhos da cozinha</summary><div className="mt-3"><KitchenDevices restaurantId={restaurantId} /></div></details> : null}
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Trocar plano</p>

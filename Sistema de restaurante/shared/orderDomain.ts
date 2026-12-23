@@ -30,6 +30,15 @@ export const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatusValue, OrderStatusVal
   CANCELLED: [],
 };
 
+/**
+ * Número curto que a TV da cozinha mostra e o cozinheiro digita no teclado.
+ * Vem do id (3 últimos dígitos): é fixo a vida toda do pedido e só se repete
+ * a cada mil pedidos.
+ */
+export function kitchenNumber(orderId: number) {
+  return orderId % 1000 || 1000;
+}
+
 export function normalizePhone(phone: string) {
   return phone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
 }

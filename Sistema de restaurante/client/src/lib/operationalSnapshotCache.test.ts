@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { OPERATIONAL_SNAPSHOT_MAX_AGE_MS, clearOperationalSnapshot, loadOperationalSnapshot, saveOperationalSnapshot, type OperationalSnapshot } from "./operationalSnapshotCache";
 
 const KEY = "mm-operational-snapshot";
-const SNAPSHOT: OperationalSnapshot = { orders: [], tables: [], pendingServiceRequests: [] };
+const SNAPSHOT: OperationalSnapshot = { orders: [], recentCancellations: [], tables: [], pendingServiceRequests: [] };
 
 describe("operationalSnapshotCache — Fase A do offline-first do painel", () => {
   beforeEach(async () => {

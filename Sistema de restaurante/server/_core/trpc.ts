@@ -23,6 +23,7 @@ const AREA_BY_NAMESPACE: Record<string, string> = {
   dataRights: "Portal de dados pessoais (LGPD)",
   table: "Mesas (QR Code + painel operacional)",
   support: "Modo Suporte",
+  kitchenDevice: "TV da cozinha (aparelhos)",
   system: "Sistema",
   auth: "Autenticação",
 };

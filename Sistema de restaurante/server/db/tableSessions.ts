@@ -1,7 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
-import { orders, restaurantTables, tableBillPayments, tableReservations, tableServiceRequests, tableSessions } from "../../drizzle/schema";
+import { orders, orderStatusHistory, restaurantTables, tableBillPayments, tableReservations, tableServiceRequests, tableSessions } from "../../drizzle/schema";
 import { getDb, type DbOrTx } from "./client";
+import { ACTIVE_ORDER_STATUSES } from "./operationalOrders";
 import { getOrdersWithDetailsBatch } from "./orders";
 import { listTables } from "./tables";
 
@@ -268,12 +269,17 @@ export async function reopenTableSession(sessionId: number) {
   });
 }
 
-export async function cancelTableSession(sessionId: number) {
+/**
+ * Cancela a comanda E as rodadas dela que ainda não foram servidas — sem isso
+ * o prato seguia na fila da cozinha e, ao ser concluído, entrava no
+ * faturamento. Rodada já servida (COMPLETED) não é alterada.
+ */
+export async function cancelTableSession(sessionId: number, cancelledByUserId: number | null = null) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   const [current] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
   if (!current) throw new Error("Comanda não encontrada.");
-  // Trava a mesa + as 2 escritas numa transação só — antes eram soltas (nem
+  // Trava a mesa + todas as escritas numa transação só — antes eram soltas (nem
   // isso tinha) e sem lock: uma comanda que a equipe já FECHOU (ver
   // closeTableSession) nesse meio-tempo não pode ser cancelada por cima —
   // status e orders.paymentStatus ficariam incoerentes entre si (comanda
@@ -284,6 +290,19 @@ export async function cancelTableSession(sessionId: number) {
     if (!session) throw new Error("Comanda não encontrada.");
     if (session.status !== "OPEN" && session.status !== "AWAITING_PAYMENT") return;
     const now = Date.now();
+    // Trava pela chave primária, como updateOrderStatus. Travar filtrando por
+    // status pegaria antes o índice (status, createdAt), ordem inversa à dele
+    // (pedido → índice): um impasse possível. O status é conferido só depois
+    // de travado, pra valer o que outro aparelho acabou de gravar.
+    const sessionOrders = await tx.select({ id: orders.id }).from(orders).where(eq(orders.tableSessionId, sessionId));
+    const lockedOrders = sessionOrders.length
+      ? await tx.select({ id: orders.id, status: orders.status }).from(orders).where(inArray(orders.id, sessionOrders.map(order => order.id))).orderBy(orders.id).for("update")
+      : [];
+    const openOrders = lockedOrders.filter(order => (ACTIVE_ORDER_STATUSES as readonly string[]).includes(order.status));
+    if (openOrders.length) {
+      await tx.update(orders).set({ status: "CANCELLED", cancelledAt: now, updatedAt: now }).where(inArray(orders.id, openOrders.map(order => order.id)));
+      await tx.insert(orderStatusHistory).values(openOrders.map(order => ({ orderId: order.id, status: "CANCELLED" as const, note: "Comanda cancelada", changedByUserId: cancelledByUserId, createdAt: now })));
+    }
     await tx.update(tableSessions).set({ status: "CANCELLED", closedAt: now, updatedAt: now }).where(eq(tableSessions.id, sessionId));
     await tx.update(restaurantTables).set({ status: "FREE", updatedAt: now }).where(eq(restaurantTables.id, session.tableId));
   });

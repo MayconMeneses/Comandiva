@@ -9,7 +9,7 @@ type UpdateOrderStatusInput = inferRouterInputs<AppRouter>["admin"]["updateOrder
 /**
  * Fiação de offline (retry + fila de recuperação) pra `admin.updateOrderStatus`
  * — antes copiada idêntica em 4 lugares (OrderCard/RestaurantOrders.tsx,
- * QueueCard/Kitchen.tsx, OrderStatusActions/OrderManagement.tsx,
+ * ReadyOrdersNotice.tsx, OrderStatusActions/OrderManagement.tsx,
  * OrderActions/OrdersTable.tsx), cada tela com sua própria cópia de
  * `settings.useQuery()`/`onMutate`/`onSettled`. Consolidado aqui pelo mesmo
  * motivo de `useOperationalSnapshot` (Fase A): um ajuste nessa lógica não
