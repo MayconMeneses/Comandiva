@@ -5,6 +5,11 @@ updates:
     directory: "/Sistema de restaurante"
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    # wouter tem correção própria presa à versão 3.7.1 (patches/wouter@3.7.1.patch): trocar a versão sozinho quebra a
+    # instalação e derruba toda a rodada. Vale só para atualização de rotina; as de segurança continuam chegando.
+    ignore:
+      - dependency-name: wouter
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: monthly }
