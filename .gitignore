@@ -15,7 +15,9 @@ Sistema de restaurante/docs/auditoria-seguranca-*.md
 # Senhas e chaves: só no computador, nunca no GitHub
 Senhas/
 
-# Documentos internos (instrucoes de trabalho, painel privado e publicacao): so na maquina do dono
+# Documentos internos (instrucoes de trabalho): so na maquina do dono
 AGENTS.md
-/Master/docs/painel-privado.md
-/Site comercial futurista/PLANO-PUBLICACAO.md
+
+# Painel Master e sites comerciais: moram em repositorio proprio, privado. Nunca voltar para este
+/Master/
+/Site comercial*/

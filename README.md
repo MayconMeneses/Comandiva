@@ -9,7 +9,7 @@
 
 **O que demonstra no código**
 - Fluxos completos de pedidos, pagamentos e integrações (incluindo Mercado Pago).
-- Separação entre app do restaurante, painel Master e site comercial em um monorepo.
+- Separação entre o app do restaurante e o painel Master e o site comercial, que ficam em repositório próprio (privado).
 - Autorização por planos e rotinas operacionais; CI configurada para testes, build e migrações com banco real.
 
 **Veja rapidamente:** [capturas de tela](#telas) · [estrutura](#como-o-repositório-está-organizado) · [tecnologias](#tecnologias) · [site comercial](https://mmsystem.tech/comercial).  
@@ -57,13 +57,12 @@ As imagens abaixo são telas reais do sistema, com dados de demonstração.
 
 ## Como o repositório está organizado
 
-Monorepo com três projetos independentes, cada um com seu `package.json` e seu deploy:
+O app dos restaurantes fica aqui. O painel Master (planos, cobrança e licenciamento) e o site comercial são projetos independentes, com deploy próprio, em repositório privado.
 
 | Pasta | O que é |
 |---|---|
 | [`Sistema de restaurante/`](Sistema%20de%20restaurante) | App dos restaurantes: cardápio, pedidos, painel, cozinha. Tem README próprio com a arquitetura e o passo a passo para rodar |
-| `Master/` | Painel Master: planos, cobrança e licenciamento (Mercado Pago) |
-| `Site comercial/` | Páginas de venda, publicadas a partir do Master |
+| `docs/` | Imagens desta página e documentação da cozinha na TV |
 
 ## Tecnologias
 
