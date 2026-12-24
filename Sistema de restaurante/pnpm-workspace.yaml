@@ -63,6 +63,9 @@ overrides:
   parse5@8: "^8.1.1"
   terser: "^5.51.3"
   workbox-build>glob: "^14.0.0"
+  # 2026-12-24: @smithy/core 3.35 (via @aws-sdk/client-s3) descontinuado: podia deixar credencial em log de quem usa
+  # logger proprio (aws-sdk-js-v3#8393). Aqui ninguem usa; atualizado por precaucao.
+  "@smithy/core": "^3.43.3"
 
 allowBuilds:
   esbuild: true
