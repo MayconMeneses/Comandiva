@@ -46,7 +46,7 @@ jobs:
       # Versão fixa, igual ao "packageManager" do package.json (pnpm@11.24.0).
       # Se o "packageManager" mudar, atualizar aqui junto: versão diferente
       # quebra o CI por incompatibilidade de formato do lockfile.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11.24.0
       - uses: actions/setup-node@v4
