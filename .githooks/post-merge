@@ -1,0 +1,9 @@
+#!/bin/sh
+# MM Code Atlas: ao juntar ramos, refaz o atlas dentro do commit da junção. Avanço direto e --squash ficam como estão.
+[ "$1" = 1 ] && exit 0
+git rev-parse -q --verify HEAD^2 >/dev/null || exit 0
+[ "$(git rev-parse HEAD^1)" = "$(git rev-parse ORIG_HEAD)" ] || exit 0
+git diff --cached --quiet || exit 0
+node tools/mm-code-atlas/scripts/atlas.mjs gerar --adicionar || exit 0
+git diff --cached --quiet && exit 0
+novo=$(git log -1 --format=%B | git commit-tree "$(git write-tree)" -p HEAD^1 -p HEAD^2 -F -) && git update-ref -m "atlas refeito na junção" HEAD "$novo" HEAD
