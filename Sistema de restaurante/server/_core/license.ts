@@ -21,6 +21,8 @@ export const FEATURE_IDS = [
   "advanced_team",
   "custom_theme",
   "offline_resilience",
+  "orders_panel",
+  "order_history",
 ] as const;
 export type FeatureId = (typeof FEATURE_IDS)[number];
 

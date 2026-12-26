@@ -175,6 +175,10 @@ export function restaurantProcedureFor(area: StaffPermissionArea) {
  * `featureLocked` (via errorFormatter acima) pro frontend distinguir "sem
  * permissão" de "bloqueado por plano" e oferecer upgrade em vez de só negar.
  */
+/** Sem nenhum recurso = assinatura fora de dia, não um plano menor. Senão, nome do plano (nunca a chave interna: a do Entrada é `essencial`) e, quando há, o plano que libera o recurso. */
+const lockedMessage = ({ planName, features }: { planName: string; features: readonly string[] }, requiredPlanName?: string) =>
+  !features.length ? 'A assinatura do restaurante não está ativa. O administrador pode regularizar em "Meu plano".' : `Este recurso não está disponível no plano ${planName}.${requiredPlanName ? ` Ele faz parte do plano ${requiredPlanName}.` : ""}`;
+
 /**
  * Mesma checagem de `requireFeature`, mas como função simples em vez de
  * middleware — usada quando o gate por plano é CONDICIONAL ao conteúdo do
@@ -188,7 +192,7 @@ export async function assertFeatureAvailable(featureId: FeatureId) {
     const required = snapshot.lockedFeatures[featureId];
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: `Este recurso não está disponível no plano ${snapshot.planKey}.`,
+      message: lockedMessage(snapshot, required?.requiredPlanName),
       cause: {
         featureLocked: {
           featureId,
@@ -228,7 +232,7 @@ export async function assertAnyFeatureAvailable(featureIds: FeatureId[]) {
   const required = snapshot.lockedFeatures[featureId];
   throw new TRPCError({
     code: "FORBIDDEN",
-    message: `Este recurso não está disponível no plano ${snapshot.planKey}.`,
+    message: lockedMessage(snapshot, required?.requiredPlanName),
     cause: {
       featureLocked: {
         featureId,

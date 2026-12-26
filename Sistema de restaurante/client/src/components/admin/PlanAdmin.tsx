@@ -14,7 +14,7 @@ import { toast } from "sonner";
 const money = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
 const dateLabel = (ms: number) => new Date(ms).toLocaleDateString("pt-BR");
 
-const LIMIT_LABELS: Record<string, string> = { users: "Contas de equipe", tables: "Mesas" };
+const LIMIT_LABELS: Record<string, string> = { users: "Contas de equipe", users_admin: "Administradores", users_staff: "Atendentes", tables: "Mesas" };
 
 const STATUS_LABELS: Record<string, string> = {
   trial: "Período de teste",
@@ -28,7 +28,7 @@ const STATUS_LABELS: Record<string, string> = {
   unconfigured: "Licenciamento não configurado",
 };
 
-type PendingChange = { key: string; name: string; priceCents: number; direction: "upgrade" | "downgrade" } | null;
+type PendingChange = { key: string; name: string; priceCents: number; direction: "upgrade" | "downgrade" | "pay" } | null;
 
 export default function PlanAdmin() {
   useMercadoPagoSecurity();
@@ -75,10 +75,14 @@ export default function PlanAdmin() {
   const currentPlanEntry = plans.data?.find(candidate => candidate.key === data.planKey);
   const currentPosition = currentPlanEntry?.position ?? 0;
   const isCancelScheduled = data.status === "cancel_at_period_end";
+  // Em teste ou encerrado, o próprio plano ainda precisa ser pago. Com ele já no checkout, o Master o devolve como
+  // "agendado"; não é uma troca, então não vira aviso de mudança de plano.
+  const canPayCurrent = ["trial", "payment_pending", "ended", "canceled"].includes(data.status);
+  const isChangeScheduled = Boolean(data.scheduledPlanKey) && data.scheduledPlanKey !== data.planKey;
   const isPastDue = data.status === "past_due" || data.status === "suspended";
 
   const openChangeDialog = (plan: NonNullable<typeof plans.data>[number]) => {
-    setPendingChange({ key: plan.key, name: plan.name, priceCents: plan.priceCents, direction: plan.position > currentPosition ? "upgrade" : "downgrade" });
+    setPendingChange({ key: plan.key, name: plan.name, priceCents: plan.priceCents, direction: plan.key === data.planKey ? "pay" : plan.position > currentPosition ? "upgrade" : "downgrade" });
   };
 
   // window.MP_DEVICE_SESSION_ID é setado pelo security.js (useMercadoPagoSecurity
@@ -119,7 +123,7 @@ export default function PlanAdmin() {
           </Button>
         </div>
 
-        {data.scheduledPlanKey && data.currentPeriodEnd && (
+        {isChangeScheduled && data.currentPeriodEnd && (
           <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="flex-1">
@@ -184,14 +188,14 @@ export default function PlanAdmin() {
 
       <div className="rounded-3xl border border-border bg-card p-6">
         <h2 className="font-display text-xl font-bold">Planos disponíveis</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Upgrade libera os recursos na hora. Downgrade só passa a valer no fim do período atual — nada é apagado.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Upgrade libera os recursos na hora. Downgrade só passa a valer no fim do período atual e pede que as contas e mesas em uso caibam no plano escolhido. Nada é apagado.</p>
         {plans.isLoading ? (
           <div className="mt-4 grid place-items-center py-6"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
         ) : (
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {(plans.data ?? []).map(plan => {
-              const isCurrent = plan.key === data.planKey && !data.scheduledPlanKey;
-              const isScheduledTarget = plan.key === data.scheduledPlanKey;
+              const isCurrent = plan.key === data.planKey && !isChangeScheduled;
+              const isScheduledTarget = isChangeScheduled && plan.key === data.scheduledPlanKey;
               const isUpgrade = plan.position > currentPosition;
               const isDowngrade = plan.position < currentPosition;
               return (
@@ -199,8 +203,11 @@ export default function PlanAdmin() {
                   <p className="text-sm font-bold uppercase tracking-wide text-primary">{plan.name}</p>
                   <p className="mt-1 text-2xl font-bold">{money(plan.priceCents)}<span className="text-sm font-normal text-muted-foreground">/mês</span></p>
                   <p className="mt-2 text-xs text-muted-foreground">{plan.features.length} recurso(s) liberado(s)</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{plan.limits.users == null ? "Usuários sem limite" : `Até ${plan.limits.users} usuários`} · {plan.limits.tables == null ? "mesas sem limite" : plan.limits.tables === 0 ? "sem mesas" : `até ${plan.limits.tables} mesas`}</p>
                   <div className="mt-4 flex-1" />
-                  {isCurrent ? (
+                  {isCurrent && canPayCurrent ? (
+                    <Button onClick={() => openChangeDialog(plan)} className="mt-2 rounded-xl bg-primary hover:bg-primary-hover">Assinar este plano</Button>
+                  ) : isCurrent ? (
                     <span className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f3e2d8] px-3 py-2 text-xs font-semibold text-primary"><CheckCircle2 className="h-3.5 w-3.5" />Seu plano atual</span>
                   ) : isScheduledTarget ? (
                     <span className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900"><Clock3 className="h-3.5 w-3.5" />Agendado</span>
@@ -220,7 +227,8 @@ export default function PlanAdmin() {
       <div className="rounded-3xl border border-border bg-card p-6">
         <h2 className="font-display text-xl font-bold">Limites do plano</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {Object.entries(LIMIT_LABELS).map(([resourceKey, label]) => {
+          {/* O teto por perfil só aparece no plano que o define. */}
+          {Object.entries(LIMIT_LABELS).filter(([key]) => key === "users" || key === "tables" || data.limits[key] != null).map(([resourceKey, label]) => {
             const limit = data.limits[resourceKey];
             const used = data.usage[resourceKey as keyof typeof data.usage] ?? 0;
             const overLimit = limit != null && used > limit;
@@ -263,9 +271,11 @@ export default function PlanAdmin() {
       <Dialog open={Boolean(pendingChange)} onOpenChange={open => { if (!open) setPendingChange(null); }}>
         <DialogContent className="rounded-2xl bg-card sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-display text-2xl">{pendingChange?.direction === "upgrade" ? "Confirmar upgrade" : "Confirmar downgrade"}</DialogTitle>
+            <DialogTitle className="font-display text-2xl">{pendingChange?.direction === "pay" ? "Assinar o plano" : pendingChange?.direction === "upgrade" ? "Confirmar upgrade" : "Confirmar downgrade"}</DialogTitle>
             <DialogDescription className="text-sm leading-6">
-              {pendingChange?.direction === "upgrade"
+              {pendingChange?.direction === "pay"
+                ? <>Você vai assinar o plano <strong>{pendingChange.name}</strong> ({money(pendingChange.priceCents)}/mês). O valor da primeira cobrança, já com desconto se houver, aparece no Mercado Pago antes de você confirmar.</>
+                : pendingChange?.direction === "upgrade"
                 ? <>Você está mudando de <strong>{data.planName}</strong> para <strong>{pendingChange.name}</strong>. Os novos recursos são liberados assim que você concluir o pagamento{plans.data?.find(p => p.key === data.planKey)?.priceCents ? " (ou na hora, se já tiver uma assinatura ativa)" : ""}. A próxima cobrança será de <strong>{money(pendingChange.priceCents)}/mês</strong>.</>
                 : pendingChange ? <>Você está mudando de <strong>{data.planName}</strong> para <strong>{pendingChange.name}</strong> ({money(pendingChange.priceCents)}/mês). Seu plano atual continua ativo até <strong>{data.currentPeriodEnd ? dateLabel(data.currentPeriodEnd) : "o fim do período atual"}</strong> — a troca só vale depois disso, e nenhum dado é apagado.</> : null}
             </DialogDescription>

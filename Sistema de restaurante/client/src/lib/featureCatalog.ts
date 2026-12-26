@@ -64,6 +64,16 @@ export const FEATURE_CATALOG: Record<string, FeatureCatalogEntry> = {
     description: "Escolha a cor de marca do cardápio público e do painel administrativo, entre 7 opções.",
     benefits: ["7 paletas prontas, testadas pra boa leitura", "Aplica no site público e no admin ao mesmo tempo", "Troque quando quiser, sem custo extra"],
   },
+  orders_panel: {
+    name: "Painel de pedidos do atendente",
+    description: "Receber, confirmar e acompanhar os pedidos em /painel-pedidos.",
+    benefits: ["Pedidos novos com aviso sonoro", "Cada etapa do pedido em uma coluna"],
+  },
+  order_history: {
+    name: "Histórico completo de pedidos",
+    description: "Consultar pedidos e movimento de qualquer data. Sem este recurso, aparecem as últimas 24 horas.",
+    benefits: ["Encontre um pedido de qualquer dia", "Compare semanas, meses e anos"],
+  },
   offline_resilience: {
     name: "Pedido resistente a conexão instável",
     description: "Se a conexão do cliente cair no meio do pedido — no checkout, no balcão ou na mesa — o sistema tenta enviar de novo sozinho, sem duplicar e sem perder a venda.",

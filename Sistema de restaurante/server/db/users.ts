@@ -185,6 +185,12 @@ export async function updateRestaurantAccessAccount(input: { accountId: number; 
   return { success: true };
 }
 
+/** Perfil da conta, para conferir o limite por perfil do plano antes de reativar. */
+export async function getRestaurantAccessAccountRole(accountId: number): Promise<RestaurantAccessRole> {
+  const { user } = await getRestaurantAccessAccount(accountId);
+  return user.role === "admin" ? "admin" : "staff";
+}
+
 export async function setRestaurantAccessAccountActive(accountId: number, active: boolean, protectedUserId?: number) {
   const { db, user } = await getRestaurantAccessAccount(accountId);
   if (!active && (user.id === protectedUserId || user.openId === ENV.primaryAdminOpenId)) throw new Error("O administrador principal não pode ser pausado.");

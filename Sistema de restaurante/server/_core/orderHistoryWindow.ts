@@ -1,4 +1,5 @@
 import { getStaffPermissionsByUserId } from "../db/users";
+import { getLicenseSnapshot } from "./license";
 import type { TrpcContext } from "./context";
 
 /**
@@ -13,8 +14,19 @@ import type { TrpcContext } from "./context";
  */
 export const STAFF_ORDER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Plano sem histórico completo (Essencial): ninguém do restaurante passa das últimas 24 h, nem o admin. Só vale quando
+ * o Master diz que o recurso está bloqueado PELO PLANO: um Master antigo não o conhece, e a assinatura encerrada
+ * bloqueia todos os recursos (aí `features` vem vazio) sem esconder do dono os pedidos que ele já tinha.
+ */
+export async function isOrderHistoryLimitedByPlan(): Promise<boolean> {
+  const { features, lockedFeatures } = await getLicenseSnapshot();
+  return features.length > 0 && Boolean(lockedFeatures.order_history);
+}
+
 /** Instante (ms) a partir do qual o chamador pode ver pedidos; `undefined` = sem limite de histórico. */
 export async function getOrderHistoryFloor(ctx: Pick<TrpcContext, "user" | "supportSession">, now = Date.now()): Promise<number | undefined> {
+  if (await isOrderHistoryLimitedByPlan()) return now - STAFF_ORDER_WINDOW_MS;
   if (ctx.user?.role === "admin" || ctx.supportSession) return undefined;
   if (ctx.user?.role === "staff") {
     const areas = await getStaffPermissionsByUserId(ctx.user.id);

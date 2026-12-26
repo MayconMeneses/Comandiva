@@ -21,6 +21,7 @@ vi.mock("./db", () => ({
   listPendingServiceRequests: vi.fn().mockResolvedValue([]),
 }));
 
+import { listPendingServiceRequests, listTablesWithOpenSessions } from "./db";
 import { appRouter } from "./routers";
 
 const staffContext = { user: { id: 1, role: "staff" }, req: { ip: "203.0.113.60", protocol: "https", headers: {} }, res: {} } as unknown as TrpcContext;
@@ -28,11 +29,11 @@ const staffContext = { user: { id: 1, role: "staff" }, req: { ip: "203.0.113.60"
 function snapshot(features: string[]) {
   return {
     planKey: "essencial",
-    planName: "Essencial",
+    planName: "Entrada",
     status: "trial",
     features,
     limits: {},
-    lockedFeatures: { kitchen: { requiredPlanKey: "profissional", requiredPlanName: "Profissional" } },
+    lockedFeatures: { orders_panel: { requiredPlanKey: "basico", requiredPlanName: "Essencial" }, kitchen: { requiredPlanKey: "profissional", requiredPlanName: "Profissional" } },
     currentPeriodEnd: null,
     syncedAt: Date.now(),
     lastSyncOk: true,
@@ -40,13 +41,14 @@ function snapshot(features: string[]) {
 }
 
 describe("gate de feature por plano (admin.operationalSnapshot)", () => {
-  it("bloqueia com FEATURE_LOCKED quando o plano não tem kitchen NEM tables_qr", async () => {
+  it("bloqueia com FEATURE_LOCKED quando o plano não libera nada do painel (assinatura encerrada)", async () => {
     licenseMocks.getLicenseSnapshot.mockResolvedValue(snapshot([]));
     const caller = appRouter.createCaller(staffContext);
 
     await expect(caller.admin.operationalSnapshot()).rejects.toMatchObject({
       code: "FORBIDDEN",
-      cause: { featureLocked: { featureId: "kitchen", requiredPlanKey: "profissional", requiredPlanName: "Profissional" } },
+      message: expect.stringContaining("assinatura do restaurante não está ativa"),
+      cause: { featureLocked: { featureId: "orders_panel", requiredPlanKey: "basico", requiredPlanName: "Essencial" } },
     });
   });
 
@@ -62,5 +64,15 @@ describe("gate de feature por plano (admin.operationalSnapshot)", () => {
     const caller = appRouter.createCaller(staffContext);
 
     await expect(caller.admin.operationalSnapshot()).resolves.toMatchObject({ orders: [], tables: [], pendingServiceRequests: [] });
+  });
+
+  it("Essencial: o atendente recebe os pedidos, e as mesas nem são consultadas", async () => {
+    vi.mocked(listTablesWithOpenSessions).mockClear(); vi.mocked(listPendingServiceRequests).mockClear();
+    licenseMocks.getLicenseSnapshot.mockResolvedValue(snapshot(["orders_panel", "offline_resilience"]));
+    const caller = appRouter.createCaller(staffContext);
+
+    await expect(caller.admin.operationalSnapshot()).resolves.toMatchObject({ orders: [], tables: [], pendingServiceRequests: [], planAreas: { kitchen: false, tables: false } });
+    expect(listTablesWithOpenSessions).not.toHaveBeenCalled();
+    expect(listPendingServiceRequests).not.toHaveBeenCalled();
   });
 });

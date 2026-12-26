@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { cancelSubscription, changeSubscriptionPlan, getBillingPaymentHistory, reactivateSubscription } from "../../_core/billing";
+import { assertUsageFitsPlan } from "../../_core/planLimits";
 import { adminOnlyProcedure, router } from "../../_core/trpc";
 
 // adminOnlyProcedure (não adminProcedure) de propósito: trocar/cancelar a
@@ -13,6 +14,7 @@ export const adminBillingRouter = router({
     .mutation(async ({ input, ctx }) => {
       const payerEmail = input.payerEmail || ctx.user.email;
       if (!payerEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe um e-mail para o pagamento — sua conta de admin não tem um cadastrado." });
+      await assertUsageFitsPlan(input.planKey);
       try {
         return await changeSubscriptionPlan(input.planKey, payerEmail, input.deviceId);
       } catch (error) {

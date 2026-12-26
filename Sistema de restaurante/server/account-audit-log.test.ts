@@ -25,6 +25,7 @@ vi.mock("./db", async importOriginal => {
     createRestaurantAccessAccount: mocks.create,
     updateRestaurantAccessAccount: mocks.update,
     setRestaurantAccessAccountActive: mocks.setActive,
+    getRestaurantAccessAccountRole: async () => "staff" as const,
     deleteRestaurantAccessAccount: mocks.remove,
     getStoredStaffPermissions: mocks.getStoredStaffPermissions,
   };

@@ -1,11 +1,25 @@
 import { TRPCError } from "@trpc/server";
 import { getDb, type DbOrTx } from "../db/client";
 import { getLocalUsageCounts, lockLicenseSingletonRow } from "../db/license";
-import { getLicenseSnapshot, getLicenseUsage } from "./license";
+import { fetchPlanCatalog, getLicenseSnapshot, getLicenseUsage } from "./license";
 
-const RESOURCE_LABELS: Record<string, string> = { users: "contas de equipe", tables: "mesas" };
+type LimitKey = "users" | "users_admin" | "users_staff" | "tables";
+export type AccountRole = "admin" | "staff";
 
-function limitError(planName: string, resourceKey: "users" | "tables", limit: number, current: number) {
+const RESOURCE_LABELS: Record<LimitKey, string> = {
+  users: "contas de equipe",
+  users_admin: "conta(s) de administrador",
+  users_staff: "conta(s) de atendente",
+  tables: "mesas",
+};
+const LIMIT_KEYS = Object.keys(RESOURCE_LABELS) as LimitKey[];
+
+/** Conta de equipe responde a dois tetos: o total e o do próprio perfil (o Essencial tem 1 admin e 1 atendente). */
+function keysToCheck(resourceKey: "users" | "tables", role?: AccountRole): LimitKey[] {
+  return resourceKey === "users" && role ? [`users_${role}`, "users"] : [resourceKey];
+}
+
+function limitError(planName: string, resourceKey: LimitKey, limit: number, current: number) {
   return new TRPCError({
     code: "FORBIDDEN",
     message: `Seu plano atual (${planName}) permite até ${limit} ${RESOURCE_LABELS[resourceKey]}. Você já tem ${current}. Faça upgrade em "Meu plano" para adicionar mais, ou desative algum(a) existente antes.`,
@@ -24,12 +38,42 @@ function limitError(planName: string, resourceKey: "users" | "tables", limit: nu
  * amigável, isso é aceitável. Pra CRIAR de verdade, use
  * `assertWithinPlanLimitAndInsert` abaixo, que fecha essa corrida.
  */
-export async function assertWithinPlanLimit(resourceKey: "users" | "tables") {
+export async function assertWithinPlanLimit(resourceKey: "users" | "tables", role?: AccountRole) {
   const [snapshot, usage] = await Promise.all([getLicenseSnapshot(), getLicenseUsage()]);
-  const limit = snapshot.limits[resourceKey];
-  if (limit == null) return; // sem limite configurado pro plano atual = ilimitado
-  const current = usage[resourceKey as keyof typeof usage] ?? 0;
-  if (current >= limit) throw limitError(snapshot.planName, resourceKey, limit, current);
+  assertRoom(snapshot, usage, keysToCheck(resourceKey, role));
+}
+
+type Usage = Partial<Record<LimitKey, number>>;
+
+function assertRoom(snapshot: { planName: string; limits: Record<string, number | null> }, usage: Usage, keys: LimitKey[]) {
+  for (const key of keys) {
+    const limit = snapshot.limits[key];
+    if (limit == null) continue; // sem limite configurado pro plano atual = ilimitado
+    const current = usage[key] ?? 0;
+    if (current >= limit) throw limitError(snapshot.planName, key, limit, current);
+  }
+}
+
+/**
+ * Troca de plano pedida pelo próprio restaurante: recusa se o que está em uso não cabe no plano escolhido. Vale para
+ * qualquer troca, não só para baixo, porque quem está em teste contrata direto pelo checkout. Nada é apagado: a pessoa
+ * escolhe o que desativar e tenta de novo. Escolher o plano atual passa (é assim que se desfaz uma troca agendada).
+ */
+export async function assertUsageFitsPlan(planKey: string) {
+  const snapshot = await getLicenseSnapshot();
+  if (planKey === snapshot.planKey) return;
+  const catalog = await fetchPlanCatalog();
+  const target = catalog.find(plan => plan.key === planKey);
+  if (!target) throw new TRPCError({ code: "BAD_REQUEST", message: "Não foi possível conferir os limites do plano escolhido. Tente de novo em instantes." });
+  const usage: Usage = await getLicenseUsage();
+  const over = LIMIT_KEYS.flatMap(key => {
+    const limit = target.limits[key];
+    const current = usage[key] ?? 0;
+    return limit != null && current > limit ? [`${current} ${RESOURCE_LABELS[key]} (o plano permite ${limit})`] : [];
+  });
+  if (over.length) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: `Para mudar para o plano ${target.name}, desative antes o que passa do limite: ${over.join("; ")}. Nada será apagado.` });
+  }
 }
 
 /**
@@ -40,18 +84,16 @@ export async function assertWithinPlanLimit(resourceKey: "users" | "tables") {
  * primeira já commitou (ou não), então nunca as duas passam com o mesmo
  * "current" desatualizado.
  */
-export async function assertWithinPlanLimitAndInsert<T>(resourceKey: "users" | "tables", insert: (tx?: DbOrTx) => Promise<T>): Promise<T> {
+export async function assertWithinPlanLimitAndInsert<T>(resourceKey: "users" | "tables", insert: (tx?: DbOrTx) => Promise<T>, role?: AccountRole): Promise<T> {
   const snapshot = await getLicenseSnapshot();
-  const limit = snapshot.limits[resourceKey];
-  if (limit == null) return insert(); // sem limite configurado pro plano atual = ilimitado, não precisa nem abrir transação
+  const keys = keysToCheck(resourceKey, role);
+  if (keys.every(key => snapshot.limits[key] == null)) return insert(); // sem limite configurado pro plano atual = ilimitado, não precisa nem abrir transação
 
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
   return db.transaction(async tx => {
     await lockLicenseSingletonRow(tx);
-    const usage = await getLocalUsageCounts(tx);
-    const current = usage[resourceKey] ?? 0;
-    if (current >= limit) throw limitError(snapshot.planName, resourceKey, limit, current);
+    assertRoom(snapshot, await getLocalUsageCounts(tx), keys);
     return insert(tx);
   });
 }

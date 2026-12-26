@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./db", () => ({ ...mocks, getOrderWithDetails: vi.fn(), saveDeliveryRoute: vi.fn(), deleteDeliveryRoute: vi.fn() }));
 
+vi.mock("./_core/license", () => ({ getLicenseSnapshot: vi.fn().mockResolvedValue({ features: ["order_history"], lockedFeatures: {} }) }));
+
 import { adminRouter } from "./routers/admin";
 
 const additionalAdminContext = {

@@ -43,8 +43,10 @@ export default function Kitchen() {
   const settings = trpc.catalog.settings.useQuery();
   // Só o admin pode ler o plano: a equipe seria recusada e esperaria ~7 s de novas tentativas para ver os pedidos.
   const licenseSnapshot = trpc.admin.mySnapshot.useQuery(undefined, { enabled: user?.role === "admin" });
-  const locked = licenseSnapshot.data?.lockedFeatures.kitchen;
-  const snapshot = useOperationalSnapshot({ enabled: canOperate && !licenseSnapshot.isLoading && !locked });
+  const adminLock = licenseSnapshot.data?.lockedFeatures.kitchen;
+  const snapshot = useOperationalSnapshot({ enabled: canOperate && !licenseSnapshot.isLoading && !adminLock });
+  // A equipe não lê o plano; o servidor avisa junto dos pedidos quando o plano não tem cozinha.
+  const locked = adminLock ?? (snapshot.data?.planAreas?.kitchen === false ? { requiredPlanName: "Profissional" } : undefined);
   const queue = locked ? [] : ((snapshot.data?.orders ?? []) as KitchenOrder[]).filter(order => (order.status === "ACCEPTED" || order.status === "PREPARING") && !order.readyAt).sort((a, b) => a.createdAt - b.createdAt);
   // `?? []`: um snapshot offline salvo antes deste campo existir não o traz.
   const cancellations = snapshot.data?.recentCancellations ?? [];

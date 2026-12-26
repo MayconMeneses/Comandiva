@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME, SESSION_MAX_AGE_MS } from "../../shared/const";
-import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRestaurantAccessAccount, getStoredStaffPermissions, listRestaurantAccessAccounts, recordAccountAudit, setRestaurantAccessAccountActive, updateRestaurantAccessAccount } from "../db";
+import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRestaurantAccessAccount, getRestaurantAccessAccountRole, getStoredStaffPermissions, listRestaurantAccessAccounts, recordAccountAudit, setRestaurantAccessAccountActive, updateRestaurantAccessAccount } from "../db";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { assertWithinPlanLimit, assertWithinPlanLimitAndInsert } from "../_core/planLimits";
 import { GRANTABLE_STAFF_AREAS } from "../_core/permissions";
@@ -67,7 +67,7 @@ export const teamRouter = router({
     // não no procedure inteiro, porque criar staff sem nenhuma área extra
     // continua liberado em qualquer plano.
     if (input.permissions && input.permissions.length > 0) await assertFeatureAvailable("advanced_team");
-    const created = await assertWithinPlanLimitAndInsert("users", tx => createRestaurantAccessAccount(input, tx));
+    const created = await assertWithinPlanLimitAndInsert("users", tx => createRestaurantAccessAccount(input, tx), input.role);
     // Sem senha nenhuma no log — só o que é seguro de aparecer na tela de
     // Auditoria (achado M1: antes, criar/pausar/excluir conta não deixava
     // rastro nenhum).
@@ -102,7 +102,7 @@ export const teamRouter = router({
     return result;
   }),
   setActive: adminOnlyProcedure.input(z.object({ accountId: z.number().int().positive(), active: z.boolean() })).mutation(async ({ input, ctx }) => {
-    if (input.active) await assertWithinPlanLimit("users"); // reativar conta pausada também conta contra o limite do plano
+    if (input.active) await assertWithinPlanLimit("users", await translateAccountErrors(() => getRestaurantAccessAccountRole(input.accountId))); // reativar conta pausada também conta contra o limite do plano
     const result = await translateAccountErrors(() => setRestaurantAccessAccountActive(input.accountId, input.active, ctx.user.id));
     await recordAccountAudit({ actorUserId: ctx.user.id, actorName: ctx.user.name ?? ctx.user.openId, action: input.active ? "team.reactivated" : "team.paused", entityType: "user", entityId: input.accountId, after: { active: input.active }, ip: ctx.req.ip });
     return result;

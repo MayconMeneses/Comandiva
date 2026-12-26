@@ -26,7 +26,7 @@ vi.mock("./db", () => ({
   listPendingServiceRequests: mocks.listPendingServiceRequests,
 }));
 vi.mock("./db/users", () => ({ getStaffPermissionsByUserId: mocks.getStaffPermissionsByUserId }));
-vi.mock("./_core/license", () => ({ getLicenseSnapshot: vi.fn().mockResolvedValue({ features: ["kitchen", "tables_qr"] }) }));
+vi.mock("./_core/license", () => ({ getLicenseSnapshot: vi.fn().mockResolvedValue({ features: ["kitchen", "tables_qr"], lockedFeatures: {} }) }));
 
 import { STAFF_ORDER_WINDOW_MS, getOrderHistoryFloor } from "./_core/orderHistoryWindow";
 import { appRouter } from "./routers";

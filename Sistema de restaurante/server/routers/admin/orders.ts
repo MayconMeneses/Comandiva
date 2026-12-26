@@ -6,8 +6,8 @@ import { z } from "zod";
 import { orderChangeLogs, orderStatusHistory, orders, payments, printJobs } from "../../../drizzle/schema";
 import { ALLOWED_STATUS_TRANSITIONS, STATUS_LABELS, endOfDayInRestaurantTimezone, startOfDayInRestaurantTimezone } from "../../../shared/orderDomain";
 import { getAdminOrders, getDashboardMetrics, getDb, getOrderWithDetails, getRevenueTrend, getStoreSettings } from "../../db";
-import { adminProcedure, restaurantProcedure, restaurantProcedureFor, router } from "../../_core/trpc";
-import { getOrderHistoryFloor } from "../../_core/orderHistoryWindow";
+import { adminProcedure, assertFeatureAvailable, restaurantProcedure, restaurantProcedureFor, router } from "../../_core/trpc";
+import { getOrderHistoryFloor, isOrderHistoryLimitedByPlan, STAFF_ORDER_WINDOW_MS } from "../../_core/orderHistoryWindow";
 import { ENV } from "../../_core/env";
 import { assertRealImageMatchesDeclaredType, keyFromPublicUrl, storageGetSignedUrl, storagePut } from "../../storage";
 import { orderInfoSchema, statusSchema } from "./shared";
@@ -22,12 +22,16 @@ export const adminOrdersRouter = router({
   dashboard: restaurantProcedureFor("reports").input(z.object({ range: z.enum(["today", "7days", "30days", "custom"]).default("today"), customDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional()).query(async ({ input }) => {
     const range = input?.range ?? "today";
     const now = Date.now();
-    const { startAt, endAt } = range === "custom" && input?.customDate
+    const requested = range === "custom" && input?.customDate
       ? { startAt: startOfDayInRestaurantTimezone(0, new Date(`${input.customDate}T12:00:00Z`)), endAt: endOfDayInRestaurantTimezone(input.customDate) }
       : { startAt: startOfDayInRestaurantTimezone(range === "today" ? 0 : range === "7days" ? 7 : 30), endAt: now };
+    // Plano sem histórico completo: o período pedido nunca recua além das últimas 24 h.
+    const floor = (await isOrderHistoryLimitedByPlan()) ? now - STAFF_ORDER_WINDOW_MS : undefined;
+    const startAt = Math.max(requested.startAt, floor ?? 0);
+    const endAt = requested.endAt;
     const [metrics, recentOrders, rawSettings] = await Promise.all([
       getDashboardMetrics(startAt, endAt),
-      getAdminOrders({ limit: 10 }),
+      getAdminOrders({ limit: 10, startAt: floor }),
       getStoreSettings(),
     ]);
     // dashboard só exige a permissão "reports" (e também é lido em Modo
@@ -38,7 +42,10 @@ export const adminOrdersRouter = router({
     const settings = rawSettings ? (({ pixKey: _pixKey, pixQrCodeUrl: _pixQrCodeUrl, ...safeSettings }) => safeSettings)(rawSettings) : rawSettings;
     return { ...metrics, recentOrders, settings, startAt, endAt };
   }),
-  revenueTrend: restaurantProcedureFor("reports").input(z.object({ granularity: z.enum(["week", "month", "year"]).default("week") })).query(async ({ input }) => getRevenueTrend(input.granularity)),
+  revenueTrend: restaurantProcedureFor("reports").input(z.object({ granularity: z.enum(["week", "month", "year"]).default("week") })).query(async ({ input }) => {
+    if (await isOrderHistoryLimitedByPlan()) await assertFeatureAvailable("order_history");
+    return getRevenueTrend(input.granularity);
+  }),
   orders: restaurantProcedure.input(z.object({ status: statusSchema.optional(), startAt: z.number().optional(), endAt: z.number().optional(), limit: z.number().int().min(1).max(100).default(50) }).optional()).query(async ({ input, ctx }) => {
     // Atendente sem "relatórios" só enxerga as últimas 24 h, qualquer que seja o período pedido.
     const floor = await getOrderHistoryFloor(ctx);

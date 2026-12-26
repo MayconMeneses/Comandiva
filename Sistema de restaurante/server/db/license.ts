@@ -1,15 +1,13 @@
 import { eq } from "drizzle-orm";
 import { getDb, type DbOrTx } from "./client";
-import { restaurantStaffCredentials, restaurantTables, subscriptionCache } from "../../drizzle/schema";
+import { restaurantStaffCredentials, restaurantTables, subscriptionCache, users } from "../../drizzle/schema";
 
 /**
  * Sempre existe exatamente 1 linha (singleton), igual restaurantSettings —
- * criada na primeira leitura se ainda não houver nenhuma. Aceita um `tx`
- * opcional pra poder rodar dentro de uma transação já aberta pelo chamador
- * (ver `lockLicenseSingletonRow`, usada por `assertWithinPlanLimitAndInsert`).
+ * criada na primeira leitura se ainda não houver nenhuma.
  */
-export async function getOrCreateLicenseCache(conn?: DbOrTx) {
-  const db = conn ?? await getDb();
+export async function getOrCreateLicenseCache() {
+  const db = await getDb();
   if (!db) return undefined;
   const [existing] = await db.select().from(subscriptionCache).limit(1);
   if (existing) return existing;
@@ -38,9 +36,13 @@ export async function getOrCreateLicenseCache(conn?: DbOrTx) {
  * tem o problema de "phantom row" que travar as linhas contadas teria — só
  * funciona de dentro de `db.transaction()`, já que FOR UPDATE fora de uma
  * transação não retém o lock depois do SELECT.
+ *
+ * Tem de ser a PRIMEIRA leitura da transação: no MySQL, uma leitura comum antes
+ * da trava fixa a "foto" do banco, e a contagem feita depois não enxergaria o
+ * que a operação concorrente acabou de gravar. Por isso a linha não é criada
+ * aqui — quem chama já passou por getLicenseSnapshot, que a cria.
  */
 export async function lockLicenseSingletonRow(tx: DbOrTx) {
-  await getOrCreateLicenseCache(tx);
   await tx.select({ id: subscriptionCache.id }).from(subscriptionCache).limit(1).for("update");
 }
 
@@ -67,13 +69,14 @@ export async function upsertLicenseCache(data: {
     .where(eq(subscriptionCache.id, existing.id));
 }
 
-/** Uso atual do deployment nos recursos com limite por plano (staff/mesas ativos). Aceita `tx` opcional pra contar dentro da mesma transação que travou `lockLicenseSingletonRow`. */
+/** Uso atual do deployment nos recursos com limite por plano (contas ativas, no total e por perfil, e mesas ativas). Aceita `tx` opcional pra contar dentro da mesma transação que travou `lockLicenseSingletonRow`. */
 export async function getLocalUsageCounts(conn?: DbOrTx) {
   const db = conn ?? await getDb();
-  if (!db) return { users: 0, tables: 0 };
+  if (!db) return { users: 0, users_admin: 0, users_staff: 0, tables: 0 };
   const [activeStaff, activeTables] = await Promise.all([
-    db.select().from(restaurantStaffCredentials).where(eq(restaurantStaffCredentials.active, true)),
+    db.select({ role: users.role }).from(restaurantStaffCredentials).leftJoin(users, eq(users.id, restaurantStaffCredentials.userId)).where(eq(restaurantStaffCredentials.active, true)),
     db.select().from(restaurantTables).where(eq(restaurantTables.active, true)),
   ]);
-  return { users: activeStaff.length, tables: activeTables.length };
+  const admins = activeStaff.filter(account => account.role === "admin").length;
+  return { users: activeStaff.length, users_admin: admins, users_staff: activeStaff.length - admins, tables: activeTables.length };
 }
