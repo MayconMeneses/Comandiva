@@ -10,13 +10,11 @@ import { adminOnlyProcedure, router } from "../../_core/trpc";
 // liberada no resto (mesmo raciocínio de paymentGateways.ts).
 export const adminBillingRouter = router({
   changePlan: adminOnlyProcedure
-    .input(z.object({ planKey: z.string().min(1), payerEmail: z.string().email().optional(), deviceId: z.string().trim().max(1000).optional() }))
-    .mutation(async ({ input, ctx }) => {
-      const payerEmail = input.payerEmail || ctx.user.email;
-      if (!payerEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe um e-mail para o pagamento — sua conta de admin não tem um cadastrado." });
+    .input(z.object({ planKey: z.string().min(1), deviceId: z.string().trim().max(1000).optional() }))
+    .mutation(async ({ input }) => {
       await assertUsageFitsPlan(input.planKey);
       try {
-        return await changeSubscriptionPlan(input.planKey, payerEmail, input.deviceId);
+        return await changeSubscriptionPlan(input.planKey, input.deviceId);
       } catch (error) {
         throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Não foi possível alterar o plano." });
       }

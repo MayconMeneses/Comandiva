@@ -106,7 +106,7 @@ describe("rotas fora do Essencial respondem acesso negado, mesmo para o admin", 
 
   it("atendente não gerencia equipe nem troca o plano", async () => {
     const staff = appRouter.createCaller(context("staff"));
-    await expect(staff.admin.changePlan({ planKey: "premium", payerEmail: "teste@teste.local" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staff.admin.changePlan({ planKey: "premium" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(staff.team.create({ name: "Fulano", username: "fulano", password: "senha-de-teste-1", role: "staff" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(mocks.changeSubscriptionPlan).not.toHaveBeenCalled();
   });

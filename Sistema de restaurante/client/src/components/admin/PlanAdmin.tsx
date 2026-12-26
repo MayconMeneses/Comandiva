@@ -1,5 +1,4 @@
 import { KITCHEN_MODE_LABEL } from "@shared/kitchenTv";
-import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -32,7 +31,6 @@ type PendingChange = { key: string; name: string; priceCents: number; direction:
 
 export default function PlanAdmin() {
   useMercadoPagoSecurity();
-  const { user } = useAuth();
   const utils = trpc.useUtils();
   const snapshot = trpc.admin.mySnapshot.useQuery();
   const plans = trpc.admin.plans.useQuery();
@@ -40,7 +38,6 @@ export default function PlanAdmin() {
   const forceSync = trpc.admin.forceSync.useMutation({ onSuccess: () => void utils.admin.mySnapshot.invalidate() });
 
   const [pendingChange, setPendingChange] = useState<PendingChange>(null);
-  const [payerEmail, setPayerEmail] = useState(user?.email ?? "");
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -93,13 +90,12 @@ export default function PlanAdmin() {
 
   const confirmChange = () => {
     if (!pendingChange) return;
-    if (!payerEmail.trim()) { toast.error("Informe um e-mail para o pagamento."); return; }
-    changePlan.mutate({ planKey: pendingChange.key, payerEmail: payerEmail.trim(), deviceId: getDeviceId() });
+    changePlan.mutate({ planKey: pendingChange.key, deviceId: getDeviceId() });
   };
 
   const cancelPendingDowngrade = () => {
     if (!currentPlanEntry) return;
-    changePlan.mutate({ planKey: currentPlanEntry.key, payerEmail: payerEmail.trim() || undefined, deviceId: getDeviceId() });
+    changePlan.mutate({ planKey: currentPlanEntry.key, deviceId: getDeviceId() });
   };
 
   return (
@@ -283,10 +279,7 @@ export default function PlanAdmin() {
                 : pendingChange ? <>Você está mudando de <strong>{data.planName}</strong> para <strong>{pendingChange.name}</strong> ({money(pendingChange.priceCents)}/mês). Seu plano atual continua ativo até <strong>{data.currentPeriodEnd ? dateLabel(data.currentPeriodEnd) : "o fim do período atual"}</strong> — a troca só vale depois disso, e nenhum dado é apagado.</> : null}
             </DialogDescription>
           </DialogHeader>
-          <div className="mt-2">
-            <Label htmlFor="payer-email">E-mail para o pagamento</Label>
-            <Input id="payer-email" type="email" value={payerEmail} onChange={event => setPayerEmail(event.target.value)} placeholder="seu@email.com" className="mt-1.5 h-10 rounded-xl bg-card" />
-          </div>
+          {canPayCurrent ? <p className="mt-2 text-sm text-muted-foreground">Você pode pagar com qualquer conta do Mercado Pago, sua ou de outra pessoa. O e-mail não precisa ser o mesmo do sistema.</p> : null}
           {changePlan.error && <p className="mt-2 text-sm text-red-700">{changePlan.error.message}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setPendingChange(null)}>Cancelar</Button>
