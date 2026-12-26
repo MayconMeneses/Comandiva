@@ -75,10 +75,10 @@ export default function PlanAdmin() {
   const currentPlanEntry = plans.data?.find(candidate => candidate.key === data.planKey);
   const currentPosition = currentPlanEntry?.position ?? 0;
   const isCancelScheduled = data.status === "cancel_at_period_end";
-  // Em teste ou encerrado, o próprio plano ainda precisa ser pago. Com ele já no checkout, o Master o devolve como
-  // "agendado"; não é uma troca, então não vira aviso de mudança de plano.
+  // Em teste ou encerrado, o próprio plano ainda precisa ser pago. O plano "agendado" aí é um pagamento aberto e não
+  // confirmado, não uma troca marcada: ele não entra sozinho no fim do período, e dá para tentar pagar de novo.
   const canPayCurrent = ["trial", "payment_pending", "ended", "canceled"].includes(data.status);
-  const isChangeScheduled = Boolean(data.scheduledPlanKey) && data.scheduledPlanKey !== data.planKey;
+  const isChangeScheduled = !canPayCurrent && Boolean(data.scheduledPlanKey) && data.scheduledPlanKey !== data.planKey;
   const isPastDue = data.status === "past_due" || data.status === "suspended";
 
   const openChangeDialog = (plan: NonNullable<typeof plans.data>[number]) => {
@@ -132,6 +132,9 @@ export default function PlanAdmin() {
             </div>
           </div>
         )}
+        {canPayCurrent && data.scheduledPlanName ? (
+          <p className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">O pagamento do plano <strong>{data.scheduledPlanName}</strong> ainda não foi confirmado. Se você já pagou, a confirmação pode levar alguns minutos. Se não concluiu, escolha o plano abaixo para tentar de novo.</p>
+        ) : null}
         {isCancelScheduled && data.currentPeriodEnd && (
           <div className="mt-4 flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
             <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
