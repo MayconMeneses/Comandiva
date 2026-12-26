@@ -1,0 +1,10 @@
+{
+  "sigla": "English", "trocar": "English: ver esta página em inglês", "titulo": "Atlas do projeto", "outros": "Outros", "raiz": "Raiz do projeto", "resumo": "{arquivos} arquivos e {ligacoes} ligações lidas do código",
+  "pausar": "Pausar caminho", "tocar": "Tocar caminho", "pausarVolta": "Pausar passeio", "tocarVolta": "Passear pelos módulos",
+  "antes": "Anterior", "depois": "Próximo", "esfera": "Esfera 3D", "escolher": "Ver um módulo…", "voltar": "Visão geral",
+  "tamanho": "Arquivos: {arquivos}. Linhas: {linhas}.", "usa": "Usa: {lista}.", "usado": "É usado por: {lista}.", "nenhum": "nenhum outro módulo",
+  "legenda": "Cada traço é um arquivo; quanto mais alto, mais linhas. As curvas finas mostram quem usa quem. Arraste para girar.",
+  "semLigacoes": "Sem ligações nesta versão: {lista}.",
+  "descricao": "Atlas dos arquivos do projeto e das ligações entre eles. O painel ao lado traz as mesmas informações em texto.",
+  "assinatura": "Feito com MM Code Atlas, por MM System Creator"
+}

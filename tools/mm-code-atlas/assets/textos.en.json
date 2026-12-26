@@ -1,0 +1,10 @@
+{
+  "sigla": "Português", "trocar": "Português: view this page in Portuguese", "titulo": "Project atlas", "outros": "Others", "raiz": "Project root", "resumo": "{arquivos} files and {ligacoes} links read from the code",
+  "pausar": "Pause path", "tocar": "Play path", "pausarVolta": "Pause tour", "tocarVolta": "Tour the modules",
+  "antes": "Previous", "depois": "Next", "esfera": "3D sphere", "escolher": "Pick a module…", "voltar": "Overview",
+  "tamanho": "Files: {arquivos}. Lines: {linhas}.", "usa": "Uses: {lista}.", "usado": "Used by: {lista}.", "nenhum": "no other module",
+  "legenda": "Each bar is a file; taller means more lines. Thin curves show who uses whom. Drag to rotate.",
+  "semLigacoes": "No links in this version for: {lista}.",
+  "descricao": "Atlas of the project files and the links between them. The side panel has the same information as text.",
+  "assinatura": "Made with MM Code Atlas by MM System Creator"
+}

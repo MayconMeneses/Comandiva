@@ -1,0 +1,3 @@
+#!/bin/sh
+# MM Code Atlas: refaz o atlas com o que vai entrar no commit e o inclui junto.
+node tools/mm-code-atlas/scripts/atlas.mjs gerar --adicionar
