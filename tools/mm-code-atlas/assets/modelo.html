@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- MM Code Atlas, por MM System Creator · https://github.com/MayconMeneses/mm-code-atlas -->
+<html lang="{{IDIOMA}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITULO}}</title>
+<link rel="icon" type="image/svg+xml" href="{{ICONE}}">
+<style>
+{{ESTILO}}
+</style>
+</head>
+<body>
+<canvas id="c" role="img"></canvas>
+<header><h1 id="titulo"></h1><p id="resumo"></p></header>
+<aside>
+ <div class="linha"><button id="tocar"></button><button id="antes">‹</button><button id="depois">›</button><button id="esfera" aria-pressed="false"></button></div>
+ <div class="linha"><select id="modulo"></select><button id="idioma"></button></div>
+ <section id="ficha" aria-live="polite"></section>
+ <ol id="passos"></ol>
+</aside>
+<footer><div id="legenda"></div><a id="assinatura" href="https://github.com/MayconMeneses/mm-code-atlas" target="_blank" rel="noopener" hidden><img alt="" width="34" height="34"><span></span></a></footer>
+<script>
+const D={{DADOS}};
+{{PROGRAMA}}
+</script>
+</body>
+</html>

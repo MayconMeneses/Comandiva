@@ -1,0 +1,27 @@
+{
+  "titulo": { "pt-BR": "Arquitetura: Comandiva", "en": "Architecture: Comandiva" },
+  "grupos": {
+    "telas": { "nome": { "pt-BR": "Telas", "en": "Screens" }, "cor": "#78b8f0" },
+    "servidor": { "nome": { "pt-BR": "Servidor", "en": "Server" }, "cor": "#6fe3b4" },
+    "regras": { "nome": { "pt-BR": "Regras de negócio", "en": "Business rules" }, "cor": "#a48ee8" },
+    "dados": { "nome": { "pt-BR": "Dados", "en": "Data" }, "cor": "#f2ab4b" },
+    "apoio": { "nome": { "pt-BR": "Ferramentas", "en": "Tools" }, "cor": "#9fb0c4" }
+  },
+  "modulos": [
+    { "nome": { "pt-BR": "Páginas", "en": "Pages" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src/pages"] },
+    { "nome": { "pt-BR": "Componentes", "en": "Components" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src/components"] },
+    { "nome": { "pt-BR": "Cozinha", "en": "Kitchen" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src/components/kitchen"] },
+    { "nome": { "pt-BR": "Administração", "en": "Admin" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src/components/admin"] },
+    { "nome": { "pt-BR": "Peças de interface", "en": "UI parts" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src/components/ui"] },
+    { "nome": { "pt-BR": "Estado e ganchos", "en": "State and hooks" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src/hooks", "Sistema de restaurante/client/src/contexts"] },
+    { "nome": { "pt-BR": "Biblioteca da tela", "en": "Client library" }, "grupo": "telas", "caminhos": ["Sistema de restaurante/client/src", "Sistema de restaurante/client/src/lib"] },
+    { "nome": { "pt-BR": "Rotas", "en": "Routers" }, "grupo": "servidor", "caminhos": ["Sistema de restaurante/server/routers"] },
+    { "nome": { "pt-BR": "Núcleo do servidor", "en": "Server core" }, "grupo": "servidor", "caminhos": ["Sistema de restaurante/server/_core"] },
+    { "nome": { "pt-BR": "Regras do restaurante", "en": "Restaurant rules" }, "grupo": "regras", "caminhos": ["Sistema de restaurante/server"] },
+    { "nome": { "pt-BR": "Pagamentos", "en": "Payments" }, "grupo": "regras", "caminhos": ["Sistema de restaurante/server/payments"] },
+    { "nome": { "pt-BR": "Regras compartilhadas", "en": "Shared rules" }, "grupo": "regras", "caminhos": ["Sistema de restaurante/shared"] },
+    { "nome": { "pt-BR": "Consultas", "en": "Queries" }, "grupo": "dados", "caminhos": ["Sistema de restaurante/server/db"] },
+    { "nome": { "pt-BR": "Banco de dados", "en": "Database" }, "grupo": "dados", "caminhos": ["Sistema de restaurante/drizzle"] },
+    { "nome": { "pt-BR": "Ferramentas", "en": "Tools" }, "grupo": "apoio", "caminhos": ["Sistema de restaurante/scripts", "Sistema de restaurante/infra", "Sistema de restaurante"] }
+  ]
+}
