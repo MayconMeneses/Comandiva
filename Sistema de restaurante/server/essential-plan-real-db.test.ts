@@ -27,6 +27,10 @@ describe.skipIf(!process.env.DATABASE_URL)("contas no Essencial (banco real)", (
   });
 
   it("duas criações de atendente ao mesmo tempo: só uma passa; a conta pausada só volta se couber", async () => {
+    // Num banco vazio a primeira conta vira o administrador principal, que não pode ser pausado: ele existe antes de
+    // qualquer atendente, como numa loja de verdade.
+    plan.limits = {};
+    await create("dono", "admin");
     // O banco pode já ter contas: os tetos são contados a partir do que existe.
     const before = await getLocalUsageCounts();
     plan.limits = { users: before.users + 2, users_admin: before.users_admin + 1, users_staff: before.users_staff + 1, tables: 0 };
@@ -39,10 +43,10 @@ describe.skipIf(!process.env.DATABASE_URL)("contas no Essencial (banco real)", (
     await expect(create("d", "admin")).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await getLocalUsageCounts()).toMatchObject({ users: before.users + 2, users_admin: before.users_admin + 1, users_staff: before.users_staff + 1 });
 
-    const first = (await mine()).find(row => !row.username.endsWith("c"))!;
+    const first = (await mine()).find(row => /[ab]$/.test(row.username))!;
     await api.team.setActive({ accountId: first.id, active: false });
     await create("e", "staff");
     await expect(api.team.setActive({ accountId: first.id, active: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(await mine()).toHaveLength(3); // nada foi apagado
+    expect(await mine()).toHaveLength(4); // nada foi apagado
   });
 });
