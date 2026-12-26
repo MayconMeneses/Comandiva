@@ -1,8 +1,8 @@
 // Liga a atualização automática: gerador dentro do projeto, gancho do Git e conferência no GitHub.
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PASTA_DO_MOTOR } from './config.mjs';
+import { PASTA_DO_MOTOR, lerConfig } from './config.mjs';
 import { adicionar, configuracao } from './git.mjs';
 
 const COMANDO = `node ${PASTA_DO_MOTOR}/scripts/atlas.mjs`;
@@ -27,6 +27,31 @@ jobs:
       - run: ${COMANDO} conferir
 `;
 
+/** O Git não chama o pre-commit ao juntar ramos sem conflito: ali o atlas é refeito logo depois e entra no próprio commit da junção. */
+const GANCHOS = {
+  'pre-commit': GANCHO,
+  'post-merge': `#!/bin/sh
+# MM Code Atlas: ao juntar ramos, refaz o atlas dentro do commit da junção. Avanço direto e --squash ficam como estão.
+[ "$1" = 1 ] && exit 0
+git rev-parse -q --verify HEAD^2 >/dev/null || exit 0
+[ "$(git rev-parse HEAD^1)" = "$(git rev-parse ORIG_HEAD)" ] || exit 0
+git diff --cached --quiet || exit 0
+${COMANDO} gerar --adicionar || exit 0
+git diff --cached --quiet && exit 0
+novo=$(git log -1 --format=%B | git commit-tree "$(git write-tree)" -p HEAD^1 -p HEAD^2 -F -) && git update-ref -m "atlas refeito na junção" HEAD "$novo" HEAD
+`,
+};
+
+/** Dois ramos sempre mudam o atlas: "union" evita o conflito e o gancho refaz o arquivo inteiro em seguida. */
+function semConflito(raiz) {
+  const destino = join(raiz, '.gitattributes');
+  const regra = `/${lerConfig(raiz).saida.replaceAll(' ', '[[:space:]]')} merge=union`;
+  const atual = existsSync(destino) ? readFileSync(destino, 'utf8') : '';
+  if (atual.includes(regra)) return false;
+  writeFileSync(destino, `${atual}${atual && !atual.endsWith('\n') ? '\n' : ''}${regra}\n`);
+  return true;
+}
+
 export function instalar(raiz) {
   const linhas = [];
   const origem = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,19 +70,21 @@ export function instalar(raiz) {
     return true;
   };
   gravar('.github/workflows/atlas.yml', CONFERENCIA);
+  if (semConflito(raiz)) linhas.push('Regra em .gitattributes: o atlas não gera conflito ao juntar ramos.');
 
   // Projeto que já usa ganchos (Husky, por exemplo) não é alterado: só mostramos a linha a acrescentar.
   const atual = configuracao(raiz, 'core.hooksPath');
   const proprios = join(raiz, '.git', 'hooks');
   const temGancho = (atual && atual !== '.githooks') || (existsSync(proprios) && readdirSync(proprios).some((f) => !f.endsWith('.sample')));
-  if (temGancho || !gravar('.githooks/pre-commit', GANCHO, 0o755)) {
+  const nossos = temGancho ? [] : Object.keys(GANCHOS).filter((g) => gravar(`.githooks/${g}`, GANCHOS[g], 0o755));
+  if (temGancho) {
     linhas.push(`Este projeto já tem ganchos do Git. Acrescente ao seu pre-commit: ${COMANDO} gerar --adicionar`);
-  } else {
+  } else if (nossos.length) {
     // O Windows não guarda a permissão de execução no arquivo; no índice do Git ela vale para todos.
-    adicionar(raiz, '.githooks/pre-commit', '--chmod=+x');
+    for (const g of nossos) adicionar(raiz, `.githooks/${g}`, '--chmod=+x');
     configuracao(raiz, 'core.hooksPath', '.githooks');
     linhas.push('Atualização a cada commit ligada neste computador. Em outra cópia do projeto: git config core.hooksPath .githooks');
   }
-  linhas.push(`Inclua no próximo commit: ${PASTA_DO_MOTOR}, .githooks (se criado) e .github/workflows/atlas.yml. Sem eles a conferência no GitHub falha.`);
+  linhas.push(`Inclua no próximo commit: ${PASTA_DO_MOTOR}, .githooks (se criado), .gitattributes e .github/workflows/atlas.yml. Sem eles a conferência no GitHub falha.`);
   return linhas.join('\n');
 }
