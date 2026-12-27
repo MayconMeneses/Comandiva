@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALLOWED_STATUS_TRANSITIONS, calculateCartTotal, endOfDayInRestaurantTimezone, isCategoryCurrentlyAvailable, normalizePhone, startOfDayInRestaurantTimezone } from "../shared/orderDomain";
+import { ALLOWED_STATUS_TRANSITIONS, calculateCartTotal, endOfDayInRestaurantTimezone, isCategoryCurrentlyAvailable, normalizePhone, restaurantGreeting, startOfDayInRestaurantTimezone } from "../shared/orderDomain";
 
 describe("regras de pedidos", () => {
   it("normaliza telefones brasileiros removendo pontuação e código 55", () => {
@@ -88,5 +88,9 @@ describe("startOfDayInRestaurantTimezone / endOfDayInRestaurantTimezone", () => 
   it("fim do dia é exatamente 1ms antes do início do dia seguinte", () => {
     const start = startOfDayInRestaurantTimezone(0, new Date(Date.UTC(2026, 0, 15, 18, 0)));
     expect(endOfDayInRestaurantTimezone("2026-01-15")).toBe(start + 24 * 60 * 60 * 1000 - 1);
+  });
+
+  it.each([[4, "Boa noite"], [5, "Bom dia"], [11, "Bom dia"], [12, "Boa tarde"], [17, "Boa tarde"], [18, "Boa noite"], [23, "Boa noite"]])("às %ih do restaurante saúda com %s", (hour, greeting) => {
+    expect(restaurantGreeting(new Date(Date.UTC(2026, 0, 15, hour + 3, 30)))).toBe(greeting);
   });
 });

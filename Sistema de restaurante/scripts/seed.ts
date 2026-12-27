@@ -15,7 +15,7 @@ async function createProduct(input: {
   categoryId: number;
   name: string;
   description: string;
-  imageUrl: string;
+  imageUrl?: string;
   priceCents: number;
   featured?: boolean;
   sortOrder: number;
@@ -97,16 +97,16 @@ async function seed() {
   const drinks = await createCategory("Bebidas", "Geladas para acompanhar.", 4);
   const desserts = await createCategory("Sobremesas", "Um final intenso e memorável.", 5);
 
-  const pxBacon = await createProduct({ categoryId: burgers, name: "Bacon da Casa", description: "Blend bovino de 160g, cheddar cremoso, bacon crocante, picles e molho da casa.", imageUrl: "/assets/pubx/burger-gourmet_4ec4cce8.jpg", priceCents: 3990, featured: true, sortOrder: 1 });
-  await createProduct({ categoryId: burgers, name: "Duplo da Casa", description: "Dois blends de 120g, queijo prato, cebola caramelizada e maionese defumada.", imageUrl: "/assets/pubx/burger-fries_0ef75416.jpeg", priceCents: 4590, featured: true, sortOrder: 2 });
-  await createProduct({ categoryId: burgers, name: "Veggie Brasa", description: "Burger vegetal, queijo, cogumelos grelhados, rúcula e aioli de limão.", imageUrl: "/assets/pubx/hero-burger-pizza_ec8acda5.jpeg", priceCents: 3590, sortOrder: 3 });
-  await createProduct({ categoryId: pizzas, name: "Marguerita", description: "Molho de tomate, mozzarella, manjericão fresco e azeite extravirgem. 8 fatias.", imageUrl: "/assets/pubx/hero-burger-pizza_ec8acda5.jpeg", priceCents: 5490, featured: true, sortOrder: 1 });
-  await createProduct({ categoryId: pizzas, name: "Calabresa Artesanal", description: "Calabresa artesanal, cebola roxa, mozzarella e orégano. 8 fatias.", imageUrl: "/assets/pubx/hero-burger-pizza_ec8acda5.jpeg", priceCents: 5790, sortOrder: 2 });
-  await createProduct({ categoryId: portions, name: "Fritas da Casa", description: "Batatas rústicas, páprica defumada e maionese de ervas.", imageUrl: "/assets/pubx/burger-fries_0ef75416.jpeg", priceCents: 1890, sortOrder: 1 });
-  await createProduct({ categoryId: portions, name: "Croquetes de Costela", description: "Seis croquetes cremosos de costela bovina com barbecue artesanal.", imageUrl: "/assets/pubx/burger-fries_0ef75416.jpeg", priceCents: 2490, sortOrder: 2 });
-  await createProduct({ categoryId: drinks, name: "Coca-Cola 350ml", description: "Lata gelada.", imageUrl: "/assets/pubx/hero-burger-pizza_ec8acda5.jpeg", priceCents: 700, sortOrder: 1 });
-  await createProduct({ categoryId: drinks, name: "Guaraná Zero 350ml", description: "Lata gelada, sem açúcar.", imageUrl: "/assets/pubx/hero-burger-pizza_ec8acda5.jpeg", priceCents: 700, sortOrder: 2 });
-  await createProduct({ categoryId: desserts, name: "Brownie Intenso", description: "Chocolate 70%, calda quente e uma colher de creme gelado.", imageUrl: "/assets/pubx/burger-gourmet_4ec4cce8.jpg", priceCents: 1490, sortOrder: 1 });
+  const pxBacon = await createProduct({ categoryId: burgers, name: "Bacon da Casa", description: "Blend bovino de 160g, cheddar cremoso, bacon crocante, picles e molho da casa.", imageUrl: "/assets/pubx/hero-brand-burger-v2.jpg", priceCents: 3990, featured: true, sortOrder: 1 });
+  await createProduct({ categoryId: burgers, name: "Duplo da Casa", description: "Dois blends de 120g, queijo prato, cebola caramelizada e maionese defumada.", imageUrl: "/assets/pubx/hero-brand-burger-v2.jpg", priceCents: 4590, featured: true, sortOrder: 2 });
+  await createProduct({ categoryId: burgers, name: "Veggie Brasa", description: "Burger vegetal, queijo, cogumelos grelhados, rúcula e aioli de limão.", priceCents: 3590, sortOrder: 3 });
+  await createProduct({ categoryId: pizzas, name: "Marguerita", description: "Molho de tomate, mozzarella, manjericão fresco e azeite extravirgem. 8 fatias.", imageUrl: "/assets/pubx/promo-pizza-tradicional.jpg", priceCents: 5490, featured: true, sortOrder: 1 });
+  await createProduct({ categoryId: pizzas, name: "Calabresa Artesanal", description: "Calabresa artesanal, cebola roxa, mozzarella e orégano. 8 fatias.", priceCents: 5790, sortOrder: 2 });
+  await createProduct({ categoryId: portions, name: "Fritas da Casa", description: "Batatas rústicas, páprica defumada e maionese de ervas.", imageUrl: "/assets/pubx/hero-brand-burger-v2.jpg", priceCents: 1890, sortOrder: 1 });
+  await createProduct({ categoryId: portions, name: "Croquetes de Costela", description: "Seis croquetes cremosos de costela bovina com barbecue artesanal.", priceCents: 2490, sortOrder: 2 });
+  await createProduct({ categoryId: drinks, name: "Coca-Cola 350ml", description: "Lata gelada.", priceCents: 700, sortOrder: 1 });
+  await createProduct({ categoryId: drinks, name: "Guaraná Zero 350ml", description: "Lata gelada, sem açúcar.", priceCents: 700, sortOrder: 2 });
+  await createProduct({ categoryId: desserts, name: "Brownie Intenso", description: "Chocolate 70%, calda quente e uma colher de creme gelado.", priceCents: 1490, sortOrder: 1 });
 
   const burgerExtras = await createAddonGroup(pxBacon, "Deixe do seu jeito", 0, 3, 1);
   await createAddonOptions(burgerExtras, [

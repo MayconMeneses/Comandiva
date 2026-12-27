@@ -77,6 +77,13 @@ export function currentTimeInRestaurantTimezone(now: Date = new Date()): string 
   }).format(now);
 }
 
+/** Saudação conforme a hora local do restaurante. */
+export function restaurantGreeting(now: Date = new Date()): string {
+  const hour = Number(currentTimeInRestaurantTimezone(now).slice(0, 2));
+  if (hour >= 5 && hour < 12) return "Bom dia";
+  return hour >= 12 && hour < 18 ? "Boa tarde" : "Boa noite";
+}
+
 /** Deslocamento UTC (minutos, positivo = à frente de UTC) do fuso do restaurante perto de um instante — calculado via Intl em vez de fixo, pra continuar certo mesmo se a regra de fuso mudar no futuro. */
 function restaurantUtcOffsetMinutes(atUtcMs: number): number {
   const offsetPart = new Intl.DateTimeFormat("en-US", { timeZone: RESTAURANT_TIMEZONE, timeZoneName: "longOffset" })
