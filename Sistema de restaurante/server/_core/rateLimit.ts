@@ -1,13 +1,14 @@
-const attempts = new Map<string, { count: number; firstAttemptAt: number }>();
+const attempts = new Map<string, { count: number; firstAttemptAt: number; windowMs: number }>();
 
 const WINDOW_MS = 10 * 60 * 1000; // 10 minutos
 const MAX_ATTEMPTS = 8;
 
 // Evita crescimento infinito do mapa em memória ao longo do tempo.
 setInterval(() => {
-  const cutoff = Date.now() - WINDOW_MS;
+  const now = Date.now();
+  // Cada chave vence na própria janela (há limites de 1h além dos de 10min).
   for (const [key, entry] of attempts) {
-    if (entry.firstAttemptAt < cutoff) attempts.delete(key);
+    if (now - entry.firstAttemptAt > entry.windowMs) attempts.delete(key);
   }
 }, WINDOW_MS).unref();
 
@@ -31,7 +32,7 @@ export function checkRateLimit(key: string, options?: { maxAttempts?: number; wi
   const entry = attempts.get(key);
 
   if (!entry || now - entry.firstAttemptAt > windowMs) {
-    attempts.set(key, { count: 1, firstAttemptAt: now });
+    attempts.set(key, { count: 1, firstAttemptAt: now, windowMs });
     return { allowed: true };
   }
 

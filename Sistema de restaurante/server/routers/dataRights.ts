@@ -11,17 +11,25 @@ import { phoneSchema } from "./customer";
 
 const GENERIC_CODE_ERROR = "Código inválido ou expirado. Peça um novo código.";
 
+// Teto por telefone, somado aos limites por IP: trocar de IP não libera mais
+// SMS nem mais chutes de código para o mesmo número.
+const PHONE_WINDOW_MS = 60 * 60 * 1000;
+const MAX_SMS_PER_PHONE = 5;
+const MAX_VERIFICATIONS_PER_PHONE = 15;
+
 export const dataRightsRouter = router({
   // Autoatendimento LGPD (ver client/src/pages/DataRights.tsx) — funciona pra
   // qualquer telefone, exista ou não como cliente (nunca revela isso aqui,
-  // pra não permitir enumeração). Duplo
-  // rate limit: por IP+telefone (repetir o mesmo número não é enumeração) e
-  // por IP contra vários números diferentes (isso sim é).
+  // pra não permitir enumeração). Três
+  // limites: por IP+telefone (repetir o mesmo número não é enumeração), por IP
+  // contra vários números diferentes (isso sim é) e por telefone, de qualquer IP.
   requestCode: publicProcedure.input(z.object({ phone: phoneSchema })).mutation(async ({ input, ctx }) => {
     const perPhoneLimit = checkRateLimit(`data-rights-request:${ctx.req.ip}:${input.phone}`);
     if (!perPhoneLimit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitos pedidos de código. Tente novamente em ${Math.ceil((perPhoneLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     const distinctLimit = checkDistinctRateLimit(`data-rights-request-ip:${ctx.req.ip}`, input.phone, 5);
     if (!distinctLimit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitos números diferentes tentados. Tente novamente mais tarde." });
+    const phoneLimit = checkRateLimit(`data-rights-request-phone:${input.phone}`, { maxAttempts: MAX_SMS_PER_PHONE, windowMs: PHONE_WINDOW_MS });
+    if (!phoneLimit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitos pedidos de código. Tente novamente em ${Math.ceil((phoneLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
 
     const code = await createPhoneVerificationCode(input.phone);
     // phoneSchema normaliza sem o código do país (normalizePhone) — Twilio
@@ -34,6 +42,8 @@ export const dataRightsRouter = router({
   verifyCode: publicProcedure.input(z.object({ phone: phoneSchema, code: z.string().trim().regex(/^\d{6}$/, "Código deve ter 6 dígitos.") })).mutation(async ({ input, ctx }) => {
     const limit = checkRateLimit(`data-rights-verify:${ctx.req.ip}:${input.phone}`);
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
+    const phoneLimit = checkRateLimit(`data-rights-verify-phone:${input.phone}`, { maxAttempts: MAX_VERIFICATIONS_PER_PHONE, windowMs: PHONE_WINDOW_MS });
+    if (!phoneLimit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((phoneLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
 
     const result = await verifyPhoneVerificationCode(input.phone, input.code);
     if (!result.ok) throw new TRPCError({ code: "BAD_REQUEST", message: GENERIC_CODE_ERROR });

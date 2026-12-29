@@ -99,4 +99,21 @@ describe("dataRights — autoatendimento LGPD", () => {
     await expect(caller.dataRights.deleteMyData({ phone: PHONE, token: "token-valido" })).resolves.toEqual({ success: true });
     expect(mocks.anonymizeCustomer).not.toHaveBeenCalled();
   });
+
+  const fromIp = (n: number) => appRouter.createCaller({ user: null, supportSession: null, req: { ip: `198.51.100.${n}` }, res: {} } as unknown as TrpcContext);
+
+  it("limita o envio de SMS por telefone, mesmo trocando de IP", async () => {
+    mocks.createPhoneVerificationCode.mockResolvedValue("123456");
+    mocks.sendSms.mockResolvedValue({ sent: true });
+    for (let n = 1; n <= 5; n++) await fromIp(n).dataRights.requestCode({ phone: "11911112222" });
+    await expect(fromIp(6).dataRights.requestCode({ phone: "11911112222" })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(mocks.sendSms).toHaveBeenCalledTimes(5);
+  });
+
+  it("limita a verificação de código por telefone, mesmo trocando de IP", async () => {
+    mocks.verifyPhoneVerificationCode.mockResolvedValue({ ok: false, reason: "wrong_code" });
+    for (let n = 1; n <= 15; n++) await expect(fromIp(n).dataRights.verifyCode({ phone: "11933334444", code: "000000" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(fromIp(16).dataRights.verifyCode({ phone: "11933334444", code: "000000" })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(mocks.verifyPhoneVerificationCode).toHaveBeenCalledTimes(15);
+  });
 });
