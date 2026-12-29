@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createServiceRequest, getDb, getOrCreateWalkInCustomer, getOrOpenSessionForTable, getSessionWithOrders, findTableByToken, requestSessionBill } from "../db";
+import { createServiceRequest, findOpenSessionForTable, getDb, getOrCreateWalkInCustomer, getOrOpenSessionForTable, getSessionWithOrders, findTableByToken, requestSessionBill } from "../db";
 import { checkDistinctRateLimit, checkRateLimit } from "../_core/rateLimit";
 import { getLicenseSnapshot } from "../_core/license";
 import { featureProcedure, publicProcedure, router } from "../_core/trpc";
@@ -106,26 +106,28 @@ export const tableRouter = router({
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas tentativas. Aguarde um pouco." });
     const table = await findTableByToken(input.token);
     if (!table) throw new TRPCError({ code: "NOT_FOUND", message: "Mesa não encontrada. Peça ajuda à equipe." });
-    const session = await getOrOpenSessionForTable(table.id);
-    const detail = await getSessionWithOrders(session.id);
+    // Só lê: abrir a página (ou o link guardado) não ocupa a mesa. A comanda
+    // nasce no primeiro pedido, ao chamar o garçom ou pela equipe.
+    const session = await findOpenSessionForTable(table.id);
+    const detail = session ? await getSessionWithOrders(session.id) : undefined;
     return {
       table: { id: table.id, label: table.label, sector: table.sector },
       // Whitelist de campos, igual `orders`/`table` logo abaixo/acima — a
       // linha raw vinda do banco também carrega customerId, notes internas
       // e o id interno da própria comanda, sem necessidade pra essa tela
       // pública (client/src/pages/TableSession.tsx só lê session.status).
-      session: { status: detail!.session.status, partySize: detail!.session.partySize, openedAt: detail!.session.openedAt },
-      orders: detail!.orders.map(order => ({
+      session: detail ? { status: detail.session.status, partySize: detail.session.partySize, openedAt: detail.session.openedAt } : null,
+      orders: (detail?.orders ?? []).map(order => ({
         id: order.id,
         status: order.status,
         totalCents: order.totalCents,
         createdAt: order.createdAt,
         items: order.items.map(item => ({ id: item.id, productName: item.productName, quantity: item.quantity, lineTotalCents: item.lineTotalCents })),
       })),
-      totalCents: detail!.totalCents,
-      paidCents: detail!.paidCents,
-      balanceDueCents: detail!.balanceDueCents,
-      waiterRequested: detail!.waiterRequested,
+      totalCents: detail?.totalCents ?? 0,
+      paidCents: detail?.paidCents ?? 0,
+      balanceDueCents: detail?.balanceDueCents ?? 0,
+      waiterRequested: detail?.waiterRequested ?? false,
     };
   }),
   addRound: featureProcedure("extra_rounds").input(addRoundSchema).mutation(async ({ input, ctx }) => {
@@ -152,7 +154,8 @@ export const tableRouter = router({
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas tentativas. Aguarde um pouco." });
     const table = await findTableByToken(input.token);
     if (!table) throw new TRPCError({ code: "NOT_FOUND", message: "Mesa não encontrada. Peça ajuda à equipe." });
-    const session = await getOrOpenSessionForTable(table.id);
+    const session = await findOpenSessionForTable(table.id);
+    if (!session) throw new TRPCError({ code: "BAD_REQUEST", message: "Ainda não há pedidos nesta mesa para fechar a conta." });
     await requestSessionBill(session.id);
     return { success: true };
   }),
