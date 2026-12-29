@@ -1,7 +1,7 @@
 import { getLicenseSnapshot } from "../../_core/license";
 import { printsReceiptOnAccept } from "../../../shared/kitchenTv";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { orderChangeLogs, orderStatusHistory, orders, payments, printJobs } from "../../../drizzle/schema";
 import { ALLOWED_STATUS_TRANSITIONS, STATUS_LABELS, endOfDayInRestaurantTimezone, startOfDayInRestaurantTimezone } from "../../../shared/orderDomain";
@@ -194,6 +194,8 @@ export const adminOrdersRouter = router({
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
     // Em "só TV" (Master) a cozinha não recebe papel. Lido antes da transação, para não segurar a trava do pedido.
     const queuesReceipt = input.status === "ACCEPTED" && ENV.printQueueEnabled && printsReceiptOnAccept((await getLicenseSnapshot()).kitchenTv);
+    // Pix pela chave do restaurante é recebido em mãos; o do gateway, só o webhook confirma.
+    const manualPix = input.status === "COMPLETED" && Boolean((await getStoreSettings())?.pixKey?.trim());
     // Toda a leitura+validação+escrita roda dentro de UMA transação, com a
     // linha do pedido travada (SELECT...FOR UPDATE, mesmo padrão de
     // lockLicenseSingletonRow em server/db/license.ts) — antes, o SELECT que
@@ -228,10 +230,16 @@ export const adminOrdersRouter = router({
       if (!ALLOWED_STATUS_TRANSITIONS[row.status].includes(input.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Não é possível alterar de “${STATUS_LABELS[row.status]}” para “${STATUS_LABELS[input.status]}”.` });
       }
-      // Pra delivery/retirada, "concluído" e "pago" costumam coincidir (recebe = paga na hora).
+      // Pra delivery/retirada em dinheiro, cartão na entrega ou Pix pela chave, "concluído"
+      // e "pago" coincidem (recebe = paga na hora). Cobrança online não: concluir
+      // o pedido não prova que o dinheiro entrou, e estornado continua estornado.
       // Numa mesa isso não vale: servir um prato não fecha a comanda, então o pagamento dela
       // só é marcado quando a conta é de fato fechada (ver server/db/tables.ts, closeTableSession).
-      const autoMarksPaid = input.status === "COMPLETED" && row.fulfillmentType !== "DINE_IN";
+      const [payment] = input.status === "COMPLETED"
+        ? await tx.select().from(payments).where(eq(payments.orderId, input.orderId)).limit(1).for("update")
+        : [];
+      const receivedInHand = payment?.status === "PENDING" && (payment.method === "CASH" || payment.method === "CARD_ON_DELIVERY" || (manualPix && payment.method === "PIX" && !payment.providerReference));
+      const autoMarksPaid = input.status === "COMPLETED" && row.fulfillmentType !== "DINE_IN" && receivedInHand;
       // Capturado só aqui (depois do lock), não antes de entrar na transação —
       // mesmo padrão de todas as funções de server/db/tableSessions.ts. Sob
       // contenção real (o cenário que este lock existe pra fechar), uma
@@ -251,7 +259,10 @@ export const adminOrdersRouter = router({
         completedAt: input.status === "COMPLETED" ? now : row.completedAt,
         cancelledAt: input.status === "CANCELLED" ? now : row.cancelledAt,
       }).where(eq(orders.id, input.orderId));
-      if (input.status === "COMPLETED") await tx.update(payments).set({ status: "PAID", paidAt: now, updatedAt: now }).where(eq(payments.orderId, input.orderId));
+      if (input.status === "COMPLETED") {
+        const inHand = or(inArray(payments.method, ["CASH", "CARD_ON_DELIVERY"]), manualPix ? and(eq(payments.method, "PIX"), isNull(payments.providerReference)) : undefined);
+        await tx.update(payments).set({ status: "PAID", paidAt: now, updatedAt: now }).where(and(eq(payments.orderId, input.orderId), eq(payments.status, "PENDING"), inHand));
+      }
       // Só cancela cobranças ainda não pagas: um pagamento PAID continua PAID
       // para a equipe registrar o estorno (markPaymentRefunded) em vez de
       // apagar o registro de que o dinheiro entrou.
