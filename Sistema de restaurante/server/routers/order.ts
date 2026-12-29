@@ -422,12 +422,21 @@ export const orderRouter = router({
   // andamento agora (e quanto está gastando), sem punir o cliente que fica
   // com a própria página de acompanhamento aberta (ela consulta o mesmo
   // telefone automaticamente a cada 15s).
-  track: publicProcedure.input(z.object({ phone: phoneSchema })).query(async ({ input, ctx }) => {
+  // Telefone não é segredo: só com ele sai apenas o andamento. O detalhe
+  // (itens, valores, pagamento, Pix) exige o publicCode do pedido, que o
+  // aparelho que fez o pedido guarda e manda em `codes`.
+  track: publicProcedure.input(z.object({ phone: phoneSchema, codes: z.array(z.string().min(4).max(16)).max(20).optional() })).query(async ({ input, ctx }) => {
     const limit = checkDistinctRateLimit(`order-track:${ctx.req.ip}`, input.phone, 20);
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas consultas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
+    // Também limita quantos códigos diferentes um IP tenta (chute de publicCode).
+    for (const code of input.codes ?? []) {
+      if (!checkDistinctRateLimit(`order-track-code:${ctx.req.ip}`, code, 200).allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas consultas. Aguarde alguns minutos." });
+    }
     const orders = await getActiveOrdersByPhone(input.phone);
     if (!orders.length) throw new TRPCError({ code: "NOT_FOUND", message: "Não encontramos pedido em andamento para este telefone." });
-    const staticPix = orders.some(order => order.paymentMethod === "PIX" && order.payment?.status === "PENDING") ? await getStaticPix() : null;
+    const codes = new Set(input.codes ?? []);
+    const owned = orders.filter(order => codes.has(order.publicCode));
+    const staticPix = owned.some(order => order.paymentMethod === "PIX" && order.payment?.status === "PENDING") ? await getStaticPix() : null;
     // Cobrança automática que venceu (pelo aviso do gateway ou pelo relógio):
     // o cliente pode gerar outra, desde que o gateway ainda faça Pix.
     const hasExpiredPixCharge = (order: (typeof orders)[number]) => {
@@ -440,12 +449,24 @@ export const orderRouter = router({
       }
     };
     let gatewayPix = false;
-    if (orders.some(hasExpiredPixCharge)) {
+    if (owned.some(hasExpiredPixCharge)) {
       try {
         gatewayPix = (await getActiveGatewayAndProvider()).provider.getCapabilities().pix;
       } catch { /* sem gateway ativo não há como gerar outra cobrança */ }
     }
     return orders.map(order => {
+      const summary = {
+        id: order.id,
+        status: order.status,
+        fulfillmentType: order.fulfillmentType,
+        createdAt: order.createdAt,
+        history: order.history.map(entry => ({
+          id: entry.id,
+          status: entry.status,
+          createdAt: entry.createdAt,
+        })),
+      };
+      if (!codes.has(order.publicCode)) return { ...summary, full: false as const };
       // Só entrega o Pix pra tela enquanto ele ainda faz sentido pro cliente
       // pagar — pagamento já resolvido (de um jeito ou de outro) ou cobrança
       // vencida não deve mais mostrar um QR/copia-e-cola morto.
@@ -458,31 +479,24 @@ export const orderRouter = router({
       }
       // Pix pela chave cadastrada pelo restaurante (sem cobrança automática): enquanto o
       // pagamento estiver pendente, o cliente vê a chave aqui — é a única tela em que ela
-      // aparece, sempre ligada a um pedido em Pix do próprio telefone.
+      // aparece, sempre ligada a um pedido em Pix de quem tem o código dele.
       const pixManual = order.paymentMethod === "PIX" && order.payment?.status === "PENDING" && !pixCharge && staticPix ? staticPix : null;
       return {
-      id: order.id,
-      status: order.status,
-      fulfillmentType: order.fulfillmentType,
-      paymentMethod: order.paymentMethod,
-      paymentStatus: order.payment?.status ?? null,
-      pixCharge,
-      pixManual,
-      // O código do pedido só sai daqui quando a tela precisa dele pra gerar o Pix novo.
-      regeneratePixCode: gatewayPix && hasExpiredPixCharge(order) ? order.publicCode : null,
-      totalCents: order.totalCents,
-      createdAt: order.createdAt,
-      items: order.items.map(item => ({
-        id: item.id,
-        productName: item.productName,
-        quantity: item.quantity,
-        lineTotalCents: item.lineTotalCents,
-      })),
-      history: order.history.map(entry => ({
-        id: entry.id,
-        status: entry.status,
-        createdAt: entry.createdAt,
-      })),
+        ...summary,
+        full: true as const,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.payment?.status ?? null,
+        pixCharge,
+        pixManual,
+        // Preenchido só quando a tela precisa oferecer o Pix novo (o código já veio do aparelho).
+        regeneratePixCode: gatewayPix && hasExpiredPixCharge(order) ? order.publicCode : null,
+        totalCents: order.totalCents,
+        items: order.items.map(item => ({
+          id: item.id,
+          productName: item.productName,
+          quantity: item.quantity,
+          lineTotalCents: item.lineTotalCents,
+        })),
       };
     });
   }),

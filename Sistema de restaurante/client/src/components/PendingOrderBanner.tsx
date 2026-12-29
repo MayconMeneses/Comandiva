@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { saveOrderCode } from "@/lib/savedCustomer";
 import { isRetryingOffline, offlineResilienceMutationOptions } from "@/lib/offlineRetry";
 import { clearPendingOrder, readValidPendingOrders, type PendingQueueEntry } from "@/lib/pendingOrderQueue";
 import { trpc } from "@/lib/trpc";
@@ -55,7 +56,9 @@ export default function PendingOrderBanner() {
 
   const createOrder = trpc.order.create.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
-    onSuccess: result => {
+    onSuccess: (result, order) => {
+      // Só o pedido do próprio cliente: o do balcão é de outra pessoa.
+      if (entry?.type === "order.create" && entry.screen === "checkout") saveOrderCode(order.customer.phone, result.publicCode);
       toast.success(`Pedido ${result.publicCode} confirmado.`);
       void utils.admin.orders.invalidate();
       void utils.admin.operationalSnapshot.invalidate();

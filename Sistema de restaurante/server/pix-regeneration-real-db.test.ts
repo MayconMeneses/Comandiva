@@ -38,7 +38,10 @@ describe.skipIf(!process.env.DATABASE_URL)("gerar novo Pix depois do vencimento"
     const now = Date.now();
     await db.insert(payments).values({ orderId, method: "PIX", status: "EXPIRED", amountCents: 1000, providerReference: "pix-velho", metadata: JSON.stringify({ pixCopyPaste: "velho", pixExpiresAt: now + 60_000 }), createdAt: now, updatedAt: now });
 
-    const [before] = await caller.track({ phone });
+    const [semCodigo] = await caller.track({ phone });
+    expect(semCodigo).toMatchObject({ full: false });
+    expect(JSON.stringify(semCodigo)).not.toContain(code);
+    const [before] = await caller.track({ phone, codes: [code] });
     expect(before).toMatchObject({ regeneratePixCode: code, pixCharge: null });
 
     gateway.createPixPayment.mockResolvedValue({ providerPaymentId: "pix-novo", status: "PENDING", pixCopyPaste: "novo", expiresAt: Date.now() + 30 * 60_000 });
@@ -46,7 +49,7 @@ describe.skipIf(!process.env.DATABASE_URL)("gerar novo Pix depois do vencimento"
 
     const [row] = await db.select().from(payments).where(eq(payments.orderId, orderId));
     expect(row).toMatchObject({ status: "PENDING", providerReference: "pix-novo" });
-    const [after] = await caller.track({ phone });
+    const [after] = await caller.track({ phone, codes: [code] });
     expect(after).toMatchObject({ regeneratePixCode: null, pixCharge: { pixCopyPaste: "novo" } });
   });
 });

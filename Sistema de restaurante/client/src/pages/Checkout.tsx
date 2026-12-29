@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import WhatsAppButton from "@/components/WhatsAppButton";
-import { loadSavedCustomer, saveCustomer } from "@/lib/savedCustomer";
+import { loadSavedCustomer, saveCustomer, saveOrderCode } from "@/lib/savedCustomer";
 import { trpc } from "@/lib/trpc";
 import { applyColorTheme } from "@/lib/applyColorTheme";
 import { generateClientId } from "@/lib/randomId";
@@ -136,6 +136,7 @@ export default function Checkout() {
     onSettled: () => { startedAtRef.current = null; if (offlineResilienceEnabled) clearPendingOrder({ type: "order.create", screen: "checkout" }); },
     onSuccess: (result, order) => {
     saveCustomer({ ...order.customer, address: order.address && { ...address, ...order.address } });
+    saveOrderCode(order.customer.phone, result.publicCode);
     operationIdRef.current = generateClientId();
     clearCart();
     // onSuccess roda mesmo se o cliente já tiver navegado pra outra tela
