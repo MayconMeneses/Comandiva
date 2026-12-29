@@ -1,10 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createServiceRequest, findOpenSessionForTable, getDb, getOrCreateWalkInCustomer, getOrOpenSessionForTable, getSessionWithOrders, findTableByToken, requestSessionBill } from "../db";
+import { createServiceRequest, findOpenSessionForTable, getDb, getOrCreateWalkInCustomer, getOrOpenSessionForTable, getOrOpenSessionInTx, getSessionWithOrders, findTableByToken, requestSessionBill } from "../db";
 import { checkDistinctRateLimit, checkRateLimit } from "../_core/rateLimit";
 import { getLicenseSnapshot } from "../_core/license";
 import { featureProcedure, publicProcedure, router } from "../_core/trpc";
 import { insertPricedOrder, priceOrder } from "./order";
+import { orders } from "../../drizzle/schema";
+import { eq } from "drizzle-orm";
+import { lockTableRow } from "../db/tableSessions";
 import { phoneSchema, safeText } from "./customer";
 import { saveCustomerProfile } from "../db/customers";
 
@@ -46,29 +49,39 @@ export async function addRoundToTable(params: {
   const priced = await priceOrder({ items: params.items, fulfillmentType: "DINE_IN" });
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
-  const session = await getOrOpenSessionForTable(params.tableId);
   const customer = params.customer
     ? await saveCustomerProfile({ phone: params.customer.phone, name: params.customer.name })
     : await getOrCreateWalkInCustomer();
   if (!customer) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Não foi possível registrar o cliente." });
-  // orders + orderItems + orderItemAddons + orderStatusHistory numa
-  // transação só — mesmo raciocínio de order.create em ./order.ts.
-  const { orderId, code } = await db.transaction(tx => insertPricedOrder({
-    db: tx,
-    priced,
-    fulfillmentType: "DINE_IN",
-    origin: params.origin,
-    paymentMethod: null, // decidido no fechamento da comanda (table_bill_payments), não por rodada
-    customerId: customer.id,
-    customerName: customer.name,
-    customerPhone: customer.phone,
-    customerNote: params.customerNote,
-    tableSessionId: session.id,
-    historyNote: params.historyNote,
-    clientOperationId: params.clientOperationId,
-    now: Date.now(),
-  }));
-  return { orderId, code, sessionId: session.id, totalCents: priced.totalCents };
+  // Comanda + orders + orderItems + orderItemAddons + orderStatusHistory numa
+  // transação só, com a mesa travada: um fechamento simultâneo ou vem antes (a
+  // rodada abre comanda nova) ou depois (já enxerga a rodada e cobra o saldo).
+  const { orderId, code, sessionId } = await db.transaction(async tx => {
+    await lockTableRow(tx, params.tableId);
+    // Reenvio de uma rodada já gravada não pode abrir comanda nova se a dela foi fechada.
+    if (params.clientOperationId) {
+      const [existing] = await tx.select({ id: orders.id, publicCode: orders.publicCode, tableSessionId: orders.tableSessionId }).from(orders).where(eq(orders.clientOperationId, params.clientOperationId)).limit(1);
+      if (existing) return { orderId: existing.id, code: existing.publicCode, sessionId: existing.tableSessionId! };
+    }
+    const session = await getOrOpenSessionInTx(tx, params.tableId);
+    const inserted = await insertPricedOrder({
+      db: tx,
+      priced,
+      fulfillmentType: "DINE_IN",
+      origin: params.origin,
+      paymentMethod: null, // decidido no fechamento da comanda (table_bill_payments), não por rodada
+      customerId: customer.id,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      customerNote: params.customerNote,
+      tableSessionId: session.id,
+      historyNote: params.historyNote,
+      clientOperationId: params.clientOperationId,
+      now: Date.now(),
+    });
+    return { orderId: inserted.orderId, code: inserted.code, sessionId: session.id };
+  });
+  return { orderId, code, sessionId, totalCents: priced.totalCents };
 }
 
 export const tableRouter = router({
