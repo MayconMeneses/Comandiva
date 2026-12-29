@@ -20,14 +20,15 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const workDir = `backups/tmp-${stamp}`;
 await mkdir(workDir, { recursive: true });
 
-// 1) Banco de dados — mesmo mysqldump de sempre.
+// 1) Banco de dados. Sem `--databases`: o dump não leva CREATE DATABASE/USE,
+// então o restore grava só no banco que o DATABASE_URL apontar.
 console.log("[backup] Exportando banco de dados...");
 const username = decodeURIComponent(parsed.auth?.split(":")[0] ?? "");
 const password = decodeURIComponent(parsed.auth?.split(":").slice(1).join(":") ?? "");
 const dumpFile = `${workDir}/database.sql`;
 await execFileAsync(
   "mysqldump",
-  ["--protocol=TCP", `--host=${parsed.hostname}`, `--port=${parsed.port ?? "3306"}`, `--user=${username}`, "--databases", parsed.pathname.slice(1), "--single-transaction", "--routines", "--triggers", "--events", `--result-file=${dumpFile}`],
+  ["--protocol=TCP", `--host=${parsed.hostname}`, `--port=${parsed.port ?? "3306"}`, `--user=${username}`, "--single-transaction", "--routines", "--triggers", "--events", `--result-file=${dumpFile}`, parsed.pathname.slice(1)],
   { env: { ...process.env, MYSQL_PWD: password } },
 );
 

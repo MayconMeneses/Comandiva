@@ -53,11 +53,11 @@ docker compose -f docker-compose.independent.yml exec app node_modules/.bin/tsx 
 ## Banco, migrations e dados existentes
 
 
-Para preservar dados existentes, faça um dump autenticado da base atual, valide o arquivo e restaure-o na nova base antes de executar seeds. Não misture seed demonstrativo com uma base restaurada sem revisar conflitos de chaves e duplicidades.
+Para preservar dados existentes, faça um dump autenticado da base atual, valide o arquivo e restaure-o na nova base antes de executar seeds. **Pare o app antes de restaurar**: o restore apaga e recria o banco do `DATABASE_URL`, por isso exige `--confirmar=NOME_DO_BANCO`. Não misture seed demonstrativo com uma base restaurada sem revisar conflitos de chaves e duplicidades.
 
 ```bash
-node scripts/backup-db.mjs backups/mmsystemcreator-before-migration.sql
-DATABASE_URL=mysql://usuario:senha@novo-host:3306/pubx node scripts/restore-db.mjs backups/mmsystemcreator-before-migration.sql
+node scripts/backup-db.mjs backups/mmsystemcreator-before-migration.tar.gz
+DATABASE_URL=mysql://usuario:senha@novo-host:3306/pubx node scripts/restore-db.mjs backups/mmsystemcreator-before-migration.tar.gz --confirmar=pubx
 ```
 
 Faça um backup completo, um backup de verificação e uma restauração de ensaio antes de apontar o domínio para a nova aplicação.

@@ -269,12 +269,30 @@ contra perda da VPS inteira.
 Para restaurar (ex.: em caso de recuperação de desastre — funciona tanto com o novo formato
 `.tar.gz`/`.tar.gz.enc` quanto com um `.sql` antigo, de antes desta mudança):
 
+> **Atenção:** o restore **apaga e recria o banco** antes de importar. O que foi vendido
+> depois do backup se perde. **O app precisa estar parado** durante a restauração.
+
+1. Faça um backup do estado atual (passo acima), mesmo que ele esteja com problema.
+2. Pare o app (o banco e o storage continuam ligados):
+
 ```bash
-docker compose -f docker-compose.independent.yml exec -T app node scripts/restore-db.mjs backups/auto-2026-09-03.tar.gz.enc
+docker compose -f docker-compose.independent.yml stop app
 ```
 
-O restore foi verificado de ponta a ponta (banco + storage, criptografado) restaurando num
-banco descartável separado — não é só um script que existe, foi comprovado que funciona.
+3. Restaure, repetindo o nome do banco (`pubx`, ou o `MYSQL_DATABASE` do seu `.env`) para confirmar:
+
+```bash
+docker compose -f docker-compose.independent.yml run --rm --no-deps --entrypoint node app scripts/restore-db.mjs backups/auto-2026-09-03.tar.gz.enc --confirmar=pubx
+```
+
+4. Suba o app de novo (ele aplica as migrations que faltarem):
+
+```bash
+docker compose -f docker-compose.independent.yml up -d app
+```
+
+O restore nunca grava em outro banco: dumps antigos com `CREATE DATABASE`/`USE` têm essas
+linhas ignoradas.
 
 ---
 

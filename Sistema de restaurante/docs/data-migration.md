@@ -14,11 +14,11 @@ O pacote não inclui automaticamente o dump da produção porque ele contém dad
 
 ## Importação
 
-Crie uma base vazia no servidor novo, aplique o schema/migrations, restaure o dump e valide contagens. Não execute `scripts/seed.ts` sobre uma base de produção restaurada sem revisar a política de dados, pois o seed contém conteúdo inicial operacional e pode conflitar com registros existentes.
+Com o app parado, rode o restore no servidor novo (ele **apaga e recria** o banco do `DATABASE_URL`; o usuário precisa poder criar e apagar esse banco) e valide contagens. Confirme com `--confirmar=NOME_DO_BANCO`. Não execute `scripts/seed.ts` sobre uma base de produção restaurada sem revisar a política de dados, pois o seed contém conteúdo inicial operacional e pode conflitar com registros existentes.
 
 ```bash
 DATABASE_URL=mysql://novo_usuario:senha@novo_host:3306/pubx \
-  node scripts/restore-db.mjs backups/mmsystemcreator.sql
+  node scripts/restore-db.mjs backups/mmsystemcreator.sql --confirmar=pubx
 ```
 
 ## Checklist de reconciliação
