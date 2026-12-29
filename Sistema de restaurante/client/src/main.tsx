@@ -1,5 +1,6 @@
 import { CATALOG_CACHE_BUSTER, CATALOG_CACHE_MAX_AGE_MS, CATALOG_DEHYDRATE_OPTIONS, catalogPersister } from "@/lib/catalogPersistence";
 import { loadOperationalSnapshot } from "@/lib/operationalSnapshotCache";
+import { registerServiceWorker } from "@/lib/registerServiceWorker";
 import { trpc } from "@/lib/trpc";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -8,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import { TRPC_MAX_BATCH_SIZE } from "../../server/_core/trpcLimits";
 import App from "./App";
+import UpdatePrompt from "./components/UpdatePrompt";
 import { API_URL } from "./const";
 import "./index.css";
 
@@ -52,6 +54,7 @@ createRoot(document.getElementById("root")!).render(
       }}
     >
       <App />
+      <UpdatePrompt register={registerServiceWorker} />
     </PersistQueryClientProvider>
   </trpc.Provider>,
 );

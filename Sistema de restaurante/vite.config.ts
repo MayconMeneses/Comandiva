@@ -13,7 +13,11 @@ export default defineConfig({
       // Precacheia o app shell (JS/CSS/HTML já com hash do Vite) só —
       // fotos de produto (.jpg) ficam de fora de propósito, ver
       // `runtimeCaching` abaixo (cacheadas sob demanda, não no install).
-      registerType: "autoUpdate",
+      // A versão nova espera a pessoa tocar em "Atualizar" (components/UpdatePrompt.tsx): trocar o app por baixo de
+      // uma tela aberta deixa o código antigo pedindo arquivos que já saíram do cache.
+      registerType: "prompt",
+      // O registro é o de client/src/lib/registerServiceWorker.ts (main.tsx).
+      injectRegister: false,
       includeAssets: ["comandiva-icon.png"],
       manifest: {
         name: PWA_BRANDING.name,
@@ -42,7 +46,6 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: true,
         globPatterns: ["**/*.{js,css,html,svg,ico,png,woff2}"],
         // Chunks exclusivos de equipe (nunca carregados no load inicial de
         // "/", graças ao React.lazy em App.tsx) — sem isso, o precache do
