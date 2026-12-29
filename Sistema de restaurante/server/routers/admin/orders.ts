@@ -161,6 +161,34 @@ export const adminOrdersRouter = router({
     });
     return getOrderWithDetails(input.orderId);
   }),
+  // Baixa manual de um pagamento que ficou pendente (ou vencido) e foi recebido
+  // por fora: sem ela, concluir o pedido não dava baixa em Pix do gateway,
+  // cartão online ou Pix pela chave já removida, e ele ficava pendente para
+  // sempre. Qualquer conta da equipe confirma o que é recebido em mãos (o mesmo
+  // que já acontece ao concluir o pedido); passar por cima de uma cobrança do
+  // gateway é só do administrador.
+  registerPaymentReceived: restaurantProcedure.input(z.object({ orderId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
+    const floor = await getOrderHistoryFloor(ctx);
+    await db.transaction(async tx => {
+      // Pedido travado antes do pagamento, na mesma ordem de updateOrderStatus.
+      const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
+      if (!order || order.archivedAt || (floor !== undefined && order.createdAt < floor)) throw new TRPCError({ code: "NOT_FOUND", message: "Pedido não encontrado." });
+      if (order.status === "CANCELLED") throw new TRPCError({ code: "BAD_REQUEST", message: "Pedido cancelado não recebe pagamento." });
+      const [payment] = await tx.select().from(payments).where(eq(payments.orderId, input.orderId)).limit(1).for("update");
+      if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "Pagamento não encontrado para este pedido." });
+      if (payment.status !== "PENDING" && payment.status !== "EXPIRED") throw new TRPCError({ code: "BAD_REQUEST", message: "Só é possível registrar um pagamento pendente ou vencido. Atualize a tela e confira." });
+      if (ctx.user?.role === "staff" && (payment.method === "CARD_ONLINE" || payment.providerReference)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Pagamento online: só o administrador pode registrar o recebimento." });
+      }
+      const now = Date.now();
+      await tx.update(payments).set({ status: "PAID", paidAt: now, updatedAt: now }).where(eq(payments.id, payment.id));
+      await tx.update(orders).set({ paymentStatus: "PAID", updatedAt: now }).where(eq(orders.id, input.orderId));
+      await tx.insert(orderChangeLogs).values({ orderId: input.orderId, changedByUserId: ctx.user?.id ?? null, changeType: "PAYMENT_RECEIVED", details: JSON.stringify({ amountCents: payment.amountCents, method: payment.method, previousStatus: payment.status }), createdAt: now });
+    });
+    return { success: true };
+  }),
   // Mesma corrida/mesmo fix de markPaymentRefunded acima: SELECT+checagem+
   // escrita dentro de uma única transação, com a linha do pedido travada —
   // sem isso, duas chamadas quase simultâneas pra arquivar o mesmo pedido

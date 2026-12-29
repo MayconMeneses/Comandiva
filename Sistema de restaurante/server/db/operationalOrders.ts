@@ -1,5 +1,5 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
-import { orderItemAddons, orderItems, orders, restaurantTables, tableSessions } from "../../drizzle/schema";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { orderItemAddons, orderItems, orders, payments, restaurantTables, tableSessions } from "../../drizzle/schema";
 import { getDb, type Db } from "./client";
 
 /** Status em que o pedido ainda exige trabalho da equipe (cozinha, balcão ou entrega). */
@@ -12,8 +12,8 @@ export const CANCELLATION_NOTICE_MS = 2 * 60 * 1000;
 // uma paginação: só conta pedido ATIVO, então concluído/cancelado nunca ocupa vaga.
 const ACTIVE_ORDERS_SAFETY_LIMIT = 500;
 
-// Só o que as telas operacionais mostram: endereço, pagamento, histórico e logs
-// ficam de fora porque esta resposta também é gravada no aparelho (cache offline).
+// Só o que as telas operacionais mostram: endereço, valores e dados da cobrança,
+// histórico e logs ficam de fora (do pagamento só vão forma e situação) porque esta resposta também é gravada no aparelho (cache offline).
 const operationalColumns = {
   id: orders.id,
   publicCode: orders.publicCode,
@@ -29,6 +29,10 @@ const operationalColumns = {
   preparingAt: orders.preparingAt,
   readyAt: orders.readyAt,
   tableLabel: restaurantTables.label,
+  paymentState: payments.status,
+  paymentMethod: payments.method,
+  // Cobrança criada no gateway: só o administrador registra o recebimento na mão.
+  paymentByGateway: sql<number>`${payments.providerReference} IS NOT NULL`.mapWith(Boolean),
 };
 
 async function loadItemsByOrderId(db: Db, orderIds: number[]) {
@@ -56,6 +60,7 @@ export async function getOperationalOrders() {
     .from(orders)
     .leftJoin(tableSessions, eq(tableSessions.id, orders.tableSessionId))
     .leftJoin(restaurantTables, eq(restaurantTables.id, tableSessions.tableId))
+    .leftJoin(payments, eq(payments.orderId, orders.id))
     .where(and(isNull(orders.archivedAt), inArray(orders.status, ACTIVE_ORDER_STATUSES)))
     .orderBy(desc(orders.createdAt))
     .limit(ACTIVE_ORDERS_SAFETY_LIMIT);
