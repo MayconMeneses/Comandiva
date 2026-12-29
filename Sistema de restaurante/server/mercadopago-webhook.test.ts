@@ -166,12 +166,13 @@ describe("webhook do Mercado Pago", () => {
     expect(getResult().statusCode).toBe(200);
   });
 
-  it("pagamento recusado (rejected) marca o pagamento do pedido como CANCELLED", async () => {
+  it.each(["rejected", "cancelled"])("tentativa recusada (%s) mantém o pagamento pendente — o cliente ainda pode pagar", async status => {
     mocks.getDb.mockResolvedValue(gatewayDb(ACTIVE_MP_GATEWAY));
-    mocks.getMercadoPagoPayment.mockResolvedValue({ id: 123, status: "rejected", statusDetail: null, externalReference: "PX-ABC1234" });
-    const { req, res } = fakeReqRes({ type: "payment", data: { id: "123" } });
+    mocks.getMercadoPagoPayment.mockResolvedValue({ id: 123, status, statusDetail: null, externalReference: "PX-ABC1234" });
+    const { req, res, getResult } = fakeReqRes({ type: "payment", data: { id: "123" } });
     await handleMercadoPagoWebhook(req, res);
-    expect(mocks.markOrderPaymentFailedByPublicCode).toHaveBeenCalledWith("PX-ABC1234", "123", "CANCELLED", expect.anything());
+    expect(getResult().statusCode).toBe(200);
+    expect(mocks.markOrderPaymentFailedByPublicCode).not.toHaveBeenCalled();
     expect(mocks.markOrderPaymentPaidByPublicCode).not.toHaveBeenCalled();
   });
 

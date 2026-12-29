@@ -211,7 +211,9 @@ export async function getRevenueTrend(granularity: RevenueTrendGranularity, now:
 export async function markOrderPaymentPaidByPublicCode(publicCode: string, providerReference: string, dbOrTx?: DbOrTx, expected?: { amountCents: number; currency?: string | null }) {
   const db = dbOrTx ?? (await getDb());
   if (!db) throw new Error("Banco de dados indisponível");
-  const [order] = await db.select().from(orders).where(eq(orders.publicCode, publicCode)).limit(1);
+  // Pedido travado: um cancelamento simultâneo (updateOrderStatus) não passa
+  // entre a leitura do status e o alerta de estorno.
+  const [order] = await db.select().from(orders).where(eq(orders.publicCode, publicCode)).limit(1).for("update");
   if (!order) return { found: false as const };
   // Defesa em profundidade (auditoria 2026-10-10): o gateway diz que X foi
   // pago — só aceita como pagamento DESTE pedido se o valor e a moeda baterem
@@ -221,17 +223,17 @@ export async function markOrderPaymentPaidByPublicCode(publicCode: string, provi
     return { found: true as const, orderId: order.id, mismatch: true as const };
   }
   const now = Date.now();
-  // Nunca resgata um pagamento já estornado/cancelado de volta pra PAID — o
-  // Mercado Pago pode reentregar uma notificação antiga (reenvio manual pelo
-  // painel dele, ou o at-least-once normal de webhook) bem depois de um
-  // estorno já ter sido registrado por fora; sem esse filtro, isso desfazia
-  // silenciosamente o estorno e deixava refundedAt/refundReason inconsistentes.
-  await db.update(payments).set({ status: "PAID", providerReference, paidAt: now, updatedAt: now }).where(and(eq(payments.orderId, order.id), notInArray(payments.status, ["REFUNDED", "CANCELLED"])));
-  // Se o pagamento do pedido está CANCELLED, a confirmação acima foi
-  // descartada: o gateway cobrou o cliente de um pedido cancelado e a equipe
-  // precisa estornar. Alerta curto, só com o número do pedido (sem dados pessoais).
-  const [discarded] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.orderId, order.id), eq(payments.status, "CANCELLED"))).limit(1);
-  if (discarded) {
+  const [payment] = await db.select().from(payments).where(eq(payments.orderId, order.id)).limit(1).for("update");
+  // Nunca resgata um pagamento já estornado de volta pra PAID — o Mercado Pago
+  // pode reentregar uma notificação antiga (reenvio manual pelo painel dele, ou
+  // o at-least-once normal de webhook) bem depois do estorno registrado; sem
+  // esse filtro, o estorno era desfeito e refundedAt/refundReason ficavam
+  // inconsistentes. CANCELLED, ao contrário, é atualizado: o dinheiro entrou, e
+  // a equipe só consegue registrar o estorno de um pagamento PAID.
+  await db.update(payments).set({ status: "PAID", providerReference, paidAt: now, updatedAt: now }).where(and(eq(payments.orderId, order.id), notInArray(payments.status, ["REFUNDED"])));
+  // Quem diz se o pedido foi cancelado é o próprio pedido, não o pagamento.
+  // Alerta curto, só com o número do pedido (sem dados pessoais).
+  if (order.status === "CANCELLED" && payment?.status !== "REFUNDED") {
     void sendOwnerAlert("Pagamento recebido em pedido cancelado", `O gateway confirmou pagamento do pedido #${order.id}, que está cancelado. Estorne o valor.`, `paidCancelledOrder-${order.id}`, undefined, "Pagamento de pedido (webhook)");
   }
   if (order.paymentStatus !== "PAID") {
@@ -264,7 +266,11 @@ export async function markOrderPaymentFailedByPublicCode(publicCode: string, pro
   // Estorno é a ÚNICA notificação que parte de um pagamento PAID (PAID→REFUNDED):
   // antes o filtro excluía PAID também pro estorno, então um estorno/chargeback
   // avisado pelo Mercado Pago nunca era aplicado (auditoria 2026-10-10).
-  const blockedStatuses: Array<"PAID" | "REFUNDED"> = status === "REFUNDED" ? ["REFUNDED"] : ["PAID", "REFUNDED"];
+  const blockedStatuses: Array<"PAID" | "REFUNDED" | "CANCELLED"> = status === "REFUNDED" ? ["REFUNDED"] : ["PAID", "REFUNDED"];
+  // CANCELLED é definitivo e vem só do cancelamento do pedido: um aviso sobre
+  // uma tentativa não cancela pedido vivo, nem reabre o de um pedido cancelado.
+  if (status === "CANCELLED" && order.status !== "CANCELLED") return { found: true as const, orderId: order.id };
+  if (order.status === "CANCELLED" && status !== "REFUNDED") blockedStatuses.push("CANCELLED");
   await db.update(payments).set(updates).where(and(eq(payments.orderId, order.id), notInArray(payments.status, blockedStatuses)));
   return { found: true as const, orderId: order.id };
 }

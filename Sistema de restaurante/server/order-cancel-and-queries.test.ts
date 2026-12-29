@@ -85,6 +85,7 @@ function fakeSelectDb(rowsByCall: unknown[][] = []) {
       const chain: Record<string, unknown> = {
         orderBy: () => chain,
         limit: () => chain,
+        for: () => chain,
         then: (res: (v: unknown) => void, rej?: (e: unknown) => void) => Promise.resolve(rows).then(res, rej),
       };
       return chain;
@@ -116,19 +117,27 @@ describe("filtros no WHERE antes do limit", () => {
 
 describe("pagamento confirmado em pedido cancelado", () => {
   beforeEach(() => vi.clearAllMocks());
-  const order = { id: 7, totalCents: 1000, paymentStatus: "PENDING" };
+  const order = { id: 7, status: "CANCELLED", totalCents: 1000, paymentStatus: "PENDING" };
 
-  it("alerta com o número do pedido quando o pagamento está CANCELLED", async () => {
-    const { db } = fakeSelectDb([[order], [{ id: 3 }]]);
+  it("alerta com o número do pedido quando o PEDIDO está cancelado e deixa o pagamento PAID (estorno registrável)", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [{ id: 3, status: "CANCELLED" }]]);
     mocks.getDbClient.mockResolvedValue(db);
     const res = await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
     expect(res).toMatchObject({ found: true, orderId: 7 });
     expect(mocks.sendOwnerAlert).toHaveBeenCalledTimes(1);
     expect(mocks.sendOwnerAlert.mock.calls[0][1]).toContain("#7");
+    expect(render(wheres[2]).params).not.toContain("CANCELLED");
+    expect(render(wheres[2]).params).toContain("REFUNDED");
   });
 
-  it("não alerta quando não há pagamento cancelado", async () => {
-    const { db } = fakeSelectDb([[order], []]);
+  it("não alerta quando o pedido está ativo, mesmo com o pagamento marcado CANCELLED", async () => {
+    const { db } = fakeSelectDb([[{ ...order, status: "PENDING" }], [{ id: 3, status: "CANCELLED" }]]);
+    await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
+    expect(mocks.sendOwnerAlert).not.toHaveBeenCalled();
+  });
+
+  it("aviso antigo reentregue depois do estorno não alerta de novo", async () => {
+    const { db } = fakeSelectDb([[order], [{ id: 3, status: "REFUNDED", providerReference: "ref-1" }]]);
     await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
     expect(mocks.sendOwnerAlert).not.toHaveBeenCalled();
   });
