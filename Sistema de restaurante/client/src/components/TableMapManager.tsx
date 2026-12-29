@@ -62,7 +62,7 @@ function ServiceRequestsPanel({ onOpenSession }: { onOpenSession: (session: { id
   const settings = trpc.catalog.settings.useQuery();
   const offlineResilienceEnabled = Boolean(settings.data?.offlineResilienceEnabled);
   const resolve = trpc.admin.resolveServiceRequest.useMutation({ ...offlineResilienceMutationOptions(offlineResilienceEnabled), onSuccess: () => void utils.admin.operationalSnapshot.invalidate(), onError: error => toast.error(error.message) });
-  if (snapshot.error) return <section className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Não foi possível carregar os chamados de garçom agora. {snapshot.error.message}</section>;
+  if (snapshot.error && !snapshot.data) return <section className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Não foi possível carregar os chamados de garçom agora. {snapshot.error.message}</section>;
   // "Pedir a conta" não cria um chamado: marca a comanda como AWAITING_PAYMENT. Aparece aqui,
   // no topo, pra equipe ver mesmo com o setor da mesa recolhido no mapa.
   const billTables = tablesAwaitingBill(snapshot.data?.tables);
@@ -267,12 +267,14 @@ export default function TableMapManager() {
   }, [tables.data]);
 
   if (tables.isLoading) return <div className="grid place-items-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
-  if (tables.error) return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-10 text-center text-sm text-red-700">Não foi possível carregar o mapa de mesas agora. {tables.error.message}</div>;
+  // Só sem mapa nenhum: uma atualização que falha não apaga o que já está na tela.
+  if (tables.error && !tables.data) return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-10 text-center text-sm text-red-700">Não foi possível carregar o mapa de mesas agora. {tables.error.message}</div>;
   if (!tables.data?.length) return <div className="rounded-2xl border border-dashed border-[#d9cdbc] bg-[#fffdfa] p-10 text-center"><UtensilsCrossed className="mx-auto h-8 w-8 text-[#b89e7a]" /><p className="mt-3 font-semibold">Nenhuma mesa cadastrada ainda.</p><p className="mt-1 text-sm text-muted-foreground">Cadastre as mesas do salão em Admin → Mesas.</p></div>;
 
   const now = Date.now();
   return <div className="space-y-6">
     {snapshot.isOffline && <OfflineSnapshotBanner cachedAt={snapshot.cachedAt} />}
+    {tables.error ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">Não foi possível atualizar o mapa de mesas; mostrando o último carregado. {tables.error.message}</p> : null}
     <ServiceRequestsPanel onOpenSession={setOpenSessionId} />
     {bySector.map(([sector, rows]) => {
       const isOpen = openSectors.has(sector);
