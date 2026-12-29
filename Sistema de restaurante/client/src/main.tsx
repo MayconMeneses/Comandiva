@@ -1,4 +1,5 @@
-import { CATALOG_CACHE_BUSTER, CATALOG_CACHE_MAX_AGE_MS, catalogPersister, shouldDehydrateCatalogQuery } from "@/lib/catalogPersistence";
+import { CATALOG_CACHE_BUSTER, CATALOG_CACHE_MAX_AGE_MS, CATALOG_DEHYDRATE_OPTIONS, catalogPersister } from "@/lib/catalogPersistence";
+import { loadOperationalSnapshot } from "@/lib/operationalSnapshotCache";
 import { trpc } from "@/lib/trpc";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -34,6 +35,9 @@ const trpcClient = trpc.createClient({
   ],
 });
 
+// A leitura já apaga a cópia vencida do painel, mesmo que ninguém abra o painel.
+void loadOperationalSnapshot();
+
 createRoot(document.getElementById("root")!).render(
   <trpc.Provider client={trpcClient} queryClient={queryClient}>
     <PersistQueryClientProvider
@@ -42,7 +46,7 @@ createRoot(document.getElementById("root")!).render(
         persister: catalogPersister,
         maxAge: CATALOG_CACHE_MAX_AGE_MS,
         buster: CATALOG_CACHE_BUSTER,
-        dehydrateOptions: { shouldDehydrateQuery: shouldDehydrateCatalogQuery },
+        dehydrateOptions: CATALOG_DEHYDRATE_OPTIONS,
       }}
     >
       <App />

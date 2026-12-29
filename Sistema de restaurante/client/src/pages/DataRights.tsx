@@ -2,6 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
+import { useCart } from "@/contexts/CartContext";
+import { eraseDeviceData } from "@/lib/deviceData";
 import { applyColorTheme } from "@/lib/applyColorTheme";
 import { isMarcaBackground, MARCA_GRADIENT } from "@shared/colorThemes";
 import { STATUS_LABELS } from "@shared/orderDomain";
@@ -22,6 +24,13 @@ export default function DataRights() {
   const [token, setToken] = useState("");
   const [smsWarning, setSmsWarning] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deviceStep, setDeviceStep] = useState<"idle" | "confirm" | "done" | "failed">("idle");
+  const { clearCart } = useCart();
+  const eraseDevice = () => {
+    const erased = eraseDeviceData();
+    if (erased) clearCart();
+    setDeviceStep(erased ? "done" : "failed");
+  };
 
   const normalizedPhone = phone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
   const validPhone = normalizedPhone.length === 10 || normalizedPhone.length === 11;
@@ -167,6 +176,18 @@ export default function DataRights() {
             <Button onClick={() => setLocation("/")} className="mt-2 h-10 rounded-xl bg-primary hover:bg-primary-hover">Voltar ao cardápio</Button>
           </div>
         )}
+
+        <section className="mt-7 rounded-2xl bg-[#fffdf8] p-5 text-[#231d18] shadow-[0_12px_35px_rgba(53,34,17,.06)]">
+          <h2 className="font-semibold">Dados guardados neste aparelho</h2>
+          <p className="mt-1 text-xs leading-5 text-[#8a7a68]">Seu nome, endereço e códigos dos pedidos ficam salvos neste navegador. Apagar não exige código por SMS e não remove os dados do restaurante. Depois disso, este aparelho deixa de mostrar os detalhes dos pedidos em andamento, e um pedido ainda não enviado é descartado.</p>
+          {deviceStep === "done" ? <p role="status" className="mt-3 text-sm font-semibold text-emerald-700">Pronto: os dados deste aparelho foram apagados.</p> : deviceStep === "confirm" ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button type="button" onClick={eraseDevice} className="h-9 rounded-lg bg-red-700 hover:bg-red-800">Confirmar: apagar deste aparelho</Button>
+              <Button type="button" variant="ghost" onClick={() => setDeviceStep("idle")} className="h-9">Cancelar</Button>
+            </div>
+          ) : <Button type="button" variant="outline" onClick={() => setDeviceStep("confirm")} className="mt-3 h-9 rounded-lg border-[#d8c7b0] bg-white text-[#231d18]"><Trash2 className="mr-1.5 h-3.5 w-3.5" />Apagar meus dados deste aparelho</Button>}
+          {deviceStep === "failed" && <p role="alert" className="mt-2 text-xs text-red-700">Não foi possível apagar. Limpe os dados do site nas configurações do navegador.</p>}
+        </section>
       </main>
     </div>
   );

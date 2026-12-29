@@ -82,3 +82,10 @@ export function loadOrderCodes(phone: string): string[] {
   const codes = [...sessionCodes, ...readCodes()].filter(entry => entry.phone === phone).map(entry => entry.code);
   return [...new Set(codes)].slice(0, MAX_CODES);
 }
+
+/** Esquece nome, endereço e códigos de pedido guardados neste aparelho. */
+export function forgetCustomer(): void {
+  sessionCodes = [];
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(CODES_KEY);
+}

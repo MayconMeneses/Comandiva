@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, dehydrate, onlineManager } from "@tanstack/react-query";
 import { persistQueryClientRestore, persistQueryClientSave } from "@tanstack/query-persist-client-core";
 import type { Query } from "@tanstack/react-query";
 import { del } from "idb-keyval";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CATALOG_CACHE_BUSTER, CATALOG_CACHE_MAX_AGE_MS, catalogPersister, shouldDehydrateCatalogQuery } from "../client/src/lib/catalogPersistence";
+import { CATALOG_CACHE_BUSTER, CATALOG_CACHE_MAX_AGE_MS, CATALOG_DEHYDRATE_OPTIONS, catalogPersister, shouldDehydrateCatalogQuery } from "../client/src/lib/catalogPersistence";
 
 /**
  * Fase 2 do offline-first — espelho local só do cardápio. O teste que mais importa aqui é
@@ -97,5 +97,22 @@ describe("expiração e buster — cache velho nunca volta como se fosse válido
     await persistQueryClientRestore({ queryClient: freshClient, persister: catalogPersister, maxAge: CATALOG_CACHE_MAX_AGE_MS, buster: CATALOG_CACHE_BUSTER });
 
     expect(freshClient.getQueryData([["catalog", "list"], { type: "query" }])).toBeUndefined();
+  });
+});
+
+describe("mutações pausadas não vão para o IndexedDB", () => {
+  it("um pedido esperando a internet (com nome, telefone e endereço) fica de fora", async () => {
+    const client = new QueryClient();
+    onlineManager.setOnline(false);
+    try {
+      const mutation = client.getMutationCache().build(client, { mutationFn: async (input: { phone: string }) => input });
+      void mutation.execute({ phone: "85999991234" });
+      await Promise.resolve();
+      expect(mutation.state.isPaused).toBe(true);
+      expect(dehydrate(client, CATALOG_DEHYDRATE_OPTIONS).mutations).toEqual([]);
+    } finally {
+      client.getMutationCache().clear();
+      onlineManager.setOnline(true);
+    }
   });
 });

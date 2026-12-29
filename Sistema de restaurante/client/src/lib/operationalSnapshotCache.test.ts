@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { del } from "idb-keyval";
+import { del, get } from "idb-keyval";
 import { beforeEach, describe, expect, it } from "vitest";
 import { OPERATIONAL_SNAPSHOT_MAX_AGE_MS, clearOperationalSnapshot, loadOperationalSnapshot, saveOperationalSnapshot, type OperationalSnapshot } from "./operationalSnapshotCache";
 
@@ -27,6 +27,7 @@ describe("operationalSnapshotCache — Fase A do offline-first do painel", () =>
     await saveOperationalSnapshot(SNAPSHOT);
     const farFuture = Date.now() + OPERATIONAL_SNAPSHOT_MAX_AGE_MS + 60_000;
     expect(await loadOperationalSnapshot(farFuture)).toBeNull();
+    expect(await get(KEY)).toBeUndefined();
   });
 
   it("cache dentro da janela de 2h: continua válido", async () => {

@@ -38,7 +38,7 @@ export const CATALOG_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
  * que uma versão antiga do cache não teria — evita hidratar um bundle novo com um
  * formato de dado velho. Comentário-lembrete: mudar isso ao mudar o schema do payload.
  */
-export const CATALOG_CACHE_BUSTER = "v1";
+export const CATALOG_CACHE_BUSTER = "v2";
 
 /**
  * Chave do tRPC v11 pra uma query é `[caminhoDividido, {input?, type?}]` — ex.:
@@ -50,5 +50,15 @@ export function shouldDehydrateCatalogQuery(query: Query): boolean {
   const [path] = query.queryKey as [unknown, ...unknown[]];
   return Array.isArray(path) && path[0] === "catalog" && query.state.status === "success";
 }
+
+/**
+ * Só o cardápio vai pro IndexedDB. Mutações pausadas (o padrão do React Query
+ * também as gravaria) carregam nome, telefone e endereço; o reenvio depois de
+ * fechar a aba é o da fila própria (pendingOrderQueue.ts).
+ */
+export const CATALOG_DEHYDRATE_OPTIONS = {
+  shouldDehydrateQuery: shouldDehydrateCatalogQuery,
+  shouldDehydrateMutation: () => false,
+};
 
 export type { PersistedClient };

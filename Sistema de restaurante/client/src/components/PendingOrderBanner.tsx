@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { saveOrderCode } from "@/lib/savedCustomer";
 import { isRetryingOffline, offlineResilienceMutationOptions } from "@/lib/offlineRetry";
-import { clearPendingOrder, readValidPendingOrders, type PendingQueueEntry } from "@/lib/pendingOrderQueue";
+import { clearPendingOrder, PENDING_ORDER_CHANGE_EVENT, readValidPendingOrders, type PendingQueueEntry } from "@/lib/pendingOrderQueue";
 import { trpc } from "@/lib/trpc";
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -47,6 +47,14 @@ export default function PendingOrderBanner() {
     if (!offlineResilienceEnabled) return;
     setEntry(readValidPendingOrders()[0] ?? null);
   }, [offlineResilienceEnabled]);
+
+  // Só esconde, nunca acrescenta: a pendência apagada ou substituída em outra
+  // tela ("Apagar meus dados deste aparelho", pedido enviado) sai da faixa.
+  useEffect(() => {
+    const drop = () => setEntry(current => current && readValidPendingOrders().some(saved => saved.createdAt === current.createdAt && saved.type === current.type) ? current : null);
+    window.addEventListener(PENDING_ORDER_CHANGE_EVENT, drop);
+    return () => window.removeEventListener(PENDING_ORDER_CHANGE_EVENT, drop);
+  }, []);
 
   const discard = () => {
     if (!entry) return;
