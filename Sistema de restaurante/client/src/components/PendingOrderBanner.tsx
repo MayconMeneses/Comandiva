@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { DEFAULT_CART_STORAGE_KEY, removeSentFromCart } from "@/lib/cartStorage";
 import { saveOrderCode } from "@/lib/savedCustomer";
 import { isRetryingOffline, offlineResilienceMutationOptions } from "@/lib/offlineRetry";
 import { clearPendingOrder, PENDING_ORDER_CHANGE_EVENT, readValidPendingOrders, type PendingQueueEntry } from "@/lib/pendingOrderQueue";
@@ -6,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 
 function contextOf(entry: PendingQueueEntry) {
   if (entry.type === "order.create") return { type: "order.create" as const, screen: entry.screen };
@@ -35,6 +37,7 @@ function messageFor(entry: PendingQueueEntry) {
 export default function PendingOrderBanner() {
   const [entry, setEntry] = useState<PendingQueueEntry | null>(null);
   const utils = trpc.useUtils();
+  const [, setLocation] = useLocation();
   // offline_resilience virou base pra todos os planos 2026-10-01 (ver
   // seed-plans.ts), mas a checagem fica — defende contra uma pendência salva
   // ANTES dessa mudança continuar aparecendo se o cache de licença local
@@ -62,24 +65,38 @@ export default function PendingOrderBanner() {
     setEntry(null);
   };
 
+  const createCardPayment = trpc.order.createCardPayment.useMutation();
+
   // A pendência só sai da faixa no sucesso, no conflito "já atualizado" ou em
   // "Descartar": num erro qualquer ela fica, pra pessoa tentar de novo.
   const createOrder = trpc.order.create.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
     onSuccess: (result, order) => {
       // Só o pedido do próprio cliente: o do balcão é de outra pessoa.
-      if (entry?.type === "order.create" && entry.screen === "checkout") saveOrderCode(order.customer.phone, result.publicCode);
+      const fromCheckout = entry?.type === "order.create" && entry.screen === "checkout";
+      if (fromCheckout) saveOrderCode(order.customer.phone, result.publicCode);
+      // Checkout e balcão usam a mesma sacola: o que foi enviado não fica pra ser pedido de novo.
+      removeSentFromCart(DEFAULT_CART_STORAGE_KEY, order.items);
       discard();
       toast.success(`Pedido ${result.publicCode} confirmado.`);
       void utils.admin.orders.invalidate();
       void utils.admin.operationalSnapshot.invalidate();
+      if (!fromCheckout) return;
+      // Leva ao pagamento/acompanhamento, como o checkout faria.
+      const tracking = () => { void utils.order.track.invalidate(); setLocation(`/acompanhar?telefone=${order.customer.phone}`); };
+      if (order.paymentMethod !== "CARD_ONLINE") return tracking();
+      createCardPayment.mutate({ publicCode: result.publicCode, customerPhone: order.customer.phone }, {
+        onSuccess: payment => { window.location.href = payment.redirectUrl; },
+        onError: tracking,
+      });
     },
     onError: error => toast.error(error.message),
   });
 
   const addRound = trpc.table.addRound.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
-    onSuccess: () => {
+    onSuccess: (_result, round) => {
+      removeSentFromCart(`mm-table-cart-${round.token}`, round.items);
       discard();
       toast.success("Pedido enviado para a cozinha!");
       if (entry?.type === "table.addRound") void utils.table.resolve.invalidate({ token: entry.token });
@@ -89,7 +106,8 @@ export default function PendingOrderBanner() {
 
   const addManualRound = trpc.admin.addManualRound.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
-    onSuccess: () => {
+    onSuccess: (_result, round) => {
+      removeSentFromCart(`mm-staff-table-round-${round.tableId}`, round.items);
       discard();
       toast.success("Rodada lançada na comanda.");
       void utils.admin.operationalSnapshot.invalidate();

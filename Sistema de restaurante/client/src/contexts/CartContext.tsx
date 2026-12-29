@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { DEFAULT_CART_STORAGE_KEY, loadStoredCart, saveStoredCart } from "@/lib/cartStorage";
+import { CART_SENT_EVENT, DEFAULT_CART_STORAGE_KEY, loadStoredCart, removeSentItems, saveStoredCart, type SentItem } from "@/lib/cartStorage";
 import { generateClientId } from "@/lib/randomId";
 
 export type CartAddon = { id: number; groupId: number; groupName: string; name: string; priceCents: number };
@@ -38,6 +38,15 @@ export function CartProvider({ children, storageKey = DEFAULT_CART_STORAGE_KEY }
   });
 
   useEffect(() => { saveStoredCart(storageKey, items); }, [items, storageKey]);
+  // Pedido pendente reenviado pela faixa (fora desta árvore).
+  useEffect(() => {
+    const onSent = (event: Event) => {
+      const detail = (event as CustomEvent<{ storageKey: string; sent: SentItem[] }>).detail;
+      if (detail.storageKey === storageKey) setItems(current => removeSentItems(current, detail.sent));
+    };
+    window.addEventListener(CART_SENT_EVENT, onSent);
+    return () => window.removeEventListener(CART_SENT_EVENT, onSent);
+  }, [storageKey]);
   const value = useMemo<CartContextValue>(() => {
     const subtotalCents = items.reduce((total, item) => {
       const unit = item.basePriceCents + item.addons.reduce((sum, addon) => sum + addon.priceCents, 0);

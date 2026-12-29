@@ -100,6 +100,14 @@ describe("order.track mostra a chave Pix só para pedido em Pix ainda pendente",
     expect(order?.full && order.pixManual).toEqual({ key: "dono@exemplo.com", qrCodeUrl: "https://cdn/qr.png" });
   });
 
+  it("Pix automático que nunca foi gerado (pedido reenviado pela faixa) oferece gerar agora", async () => {
+    mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder({ payment: { status: "PENDING", metadata: JSON.stringify({ changeForCents: null }) } })]);
+    mocks.getStoreSettings.mockResolvedValue({ pixKey: null });
+    mocks.getActiveGatewayAndProvider.mockResolvedValue(GATEWAY_COM_PIX_E_CARTAO);
+    const [order] = await caller().order.track({ phone: "85999991234", codes: ["CD-TESTE01"] });
+    expect(order).toMatchObject({ regeneratePixCode: "CD-TESTE01", pixExpired: false });
+  });
+
   it("pagamento já resolvido: não mostra mais a chave", async () => {
     mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder({ payment: { status: "PAID", metadata: null } })]);
     mocks.getStoreSettings.mockResolvedValue({ pixKey: "dono@exemplo.com", pixQrCodeUrl: null });

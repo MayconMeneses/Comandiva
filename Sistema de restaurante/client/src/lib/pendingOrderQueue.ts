@@ -277,3 +277,20 @@ export function resumeOrCreateOperationId(context: PendingContext): string {
   if (existing && "operationId" in existing.payload && typeof existing.payload.operationId === "string" && existing.payload.operationId.length > 0) return existing.payload.operationId;
   return generateClientId();
 }
+
+/**
+ * Id da pendência do checkout, só se ela for ESTE mesmo pedido. Calculado na hora
+ * do envio (no primeiro render a configuração ainda não chegou). Com a sacola ou
+ * os dados diferentes devolve null: reusar o id faria o servidor responder com o
+ * pedido antigo e descartar o novo.
+ */
+export function findPendingCheckoutOperationId(order: Omit<RouterInputs["order"]["create"], "operationId">): string | null {
+  // A ordem das chaves muda conforme o endereço foi digitado ou veio do aparelho.
+  const sortKeys = (_key: string, value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
+  const signature = (value: typeof order) => JSON.stringify([value.items, value.fulfillmentType, value.paymentMethod, value.customer, value.address ?? null], sortKeys);
+  const sameOrder = (other: typeof order) => signature(other) === signature(order);
+  for (const entry of readValidPendingOrders()) {
+    if (entry.type === "order.create" && entry.screen === "checkout" && sameOrder(entry.payload) && typeof entry.payload.operationId === "string") return entry.payload.operationId;
+  }
+  return null;
+}

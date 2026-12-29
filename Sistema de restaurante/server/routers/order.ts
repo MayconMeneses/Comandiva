@@ -459,8 +459,12 @@ export const orderRouter = router({
         return false;
       }
     };
+    // Pedido em Pix que ficou sem cobrança nenhuma (reenvio pela faixa, falha no
+    // checkout) e sem chave cadastrada: também precisa gerar uma aqui.
+    const lacksPixCharge = (order: (typeof orders)[number]) =>
+      !staticPix && order.paymentMethod === "PIX" && order.payment?.status === "PENDING" && !order.payment.metadata?.includes("pixCopyPaste");
     let gatewayPix = false;
-    if (owned.some(hasExpiredPixCharge)) {
+    if (owned.some(order => hasExpiredPixCharge(order) || lacksPixCharge(order))) {
       try {
         gatewayPix = (await getActiveGatewayAndProvider()).provider.getCapabilities().pix;
       } catch { /* sem gateway ativo não há como gerar outra cobrança */ }
@@ -499,8 +503,9 @@ export const orderRouter = router({
         paymentStatus: order.payment?.status ?? null,
         pixCharge,
         pixManual,
-        // Preenchido só quando a tela precisa oferecer o Pix novo (o código já veio do aparelho).
-        regeneratePixCode: gatewayPix && hasExpiredPixCharge(order) ? order.publicCode : null,
+        // Preenchido só quando a tela precisa gerar o Pix (o código já veio do aparelho).
+        regeneratePixCode: gatewayPix && (hasExpiredPixCharge(order) || lacksPixCharge(order)) ? order.publicCode : null,
+        pixExpired: hasExpiredPixCharge(order),
         totalCents: order.totalCents,
         items: order.items.map(item => ({
           id: item.id,
