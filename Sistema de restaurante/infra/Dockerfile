@@ -2,7 +2,9 @@ FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
-RUN npm install -g corepack@latest && corepack pnpm install
+# Versões travadas: corepack fixo (o pnpm vem do "packageManager" do package.json) e
+# --frozen-lockfile, que faz o build falhar se o lockfile não bater em vez de mudar versões.
+RUN npm install -g corepack@0.37.0 && corepack pnpm install --frozen-lockfile
 COPY . .
 RUN corepack pnpm run build
 

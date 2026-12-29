@@ -5,6 +5,11 @@ import { describe, expect, it } from "vitest";
 const dockerfile = readFileSync("infra/Dockerfile", "utf8");
 
 describe("infra/Dockerfile", () => {
+  it("instala com versões travadas", () => {
+    expect(dockerfile).toContain("corepack pnpm install --frozen-lockfile");
+    expect(dockerfile).toMatch(/npm install -g corepack@\d+\.\d+\.\d+ /);
+  });
+
   it("cria /app/backups com dono node antes de trocar de usuário", () => {
     const created = dockerfile.indexOf("mkdir -p /app/backups && chown node:node /app/backups");
     expect(created).toBeGreaterThan(-1);
