@@ -118,6 +118,9 @@ export async function priceOrder(input: { items: CheckoutInput["items"]; fulfill
   const productCategoryIds = Array.from(new Set(productRows.map(product => product.categoryId)));
   const productCategories = await db.select().from(categories).where(inArray(categories.id, productCategoryIds));
   const categoriesById = new Map(productCategories.map(category => [category.id, category]));
+  // Categoria desativada some do cardápio; o item dela também não pode ser pedido.
+  const inactive = productRows.find(product => categoriesById.get(product.categoryId)?.active === false);
+  if (inactive) throw new TRPCError({ code: "BAD_REQUEST", message: `${inactive.name} está indisponível no momento.` });
   const outOfWindow = productRows.find(product => {
     const category = categoriesById.get(product.categoryId);
     return category ? !isCategoryCurrentlyAvailable(category, settings) : false;
