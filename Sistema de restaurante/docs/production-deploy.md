@@ -257,14 +257,23 @@ crontab -e
 ```
 
 ```
-0 4 * * * cd /opt/mmsystemcreator && docker compose -f docker-compose.independent.yml exec -T app node scripts/backup-db.mjs backups/auto-$(date +\%F).tar.gz && find backups -name 'auto-*.tar.gz*' -mtime +14 -delete
+0 4 * * * cd /opt/mmsystemcreator && docker compose -f docker-compose.independent.yml exec -T app node scripts/backup-db.mjs backups/auto-$(date +\%F).tar.gz >> /var/log/comandiva-backup.log 2>&1
 ```
 
-Isso gera um backup diário às 4h e apaga automaticamente os com mais de 14 dias (retenção
-simples, sem depender de serviço pago). **Preencha `BACKUP_OFFSITE_S3_*` em `.env`** (qualquer
-destino compatível com S3 — ex.: Backblaze B2) para o backup ser enviado sozinho pra fora da
-VPS a cada execução — sem isso, um backup que mora só no mesmo disco do servidor não protege
-contra perda da VPS inteira.
+Isso gera um backup diário às 4h. A **retenção é feita pelo próprio script** (os backups ficam
+no volume do container, então um `find` na VPS não os alcança): depois de cada backup bem-feito,
+ele apaga os `auto-*`/`backup-*` com mais de `BACKUP_RETENTION_DAYS` dias (padrão 14; `0`
+desliga). O backup recém-feito e os `manual-*` nunca são apagados. Se o backup ou a cópia
+externa falhar, o script sai com erro e avisa pelos canais de alerta do `.env` (Telegram,
+webhook ou e-mail). Se o container `app` estiver parado, o script nem roda e não há aviso:
+confira o log de vez em quando.
+
+Se o seu cron antigo termina com `&& find backups ... -delete`, troque pela linha acima.
+
+**Preencha `BACKUP_OFFSITE_S3_*` em `.env`** (qualquer destino compatível com S3 — ex.:
+Backblaze B2) para o backup ser enviado sozinho pra fora da VPS a cada execução — sem isso, um
+backup que mora só no mesmo disco do servidor não protege contra perda da VPS inteira. A
+retenção acima não apaga nada no destino externo: configure lá uma regra de expiração.
 
 Para restaurar (ex.: em caso de recuperação de desastre — funciona tanto com o novo formato
 `.tar.gz`/`.tar.gz.enc` quanto com um `.sql` antigo, de antes desta mudança):

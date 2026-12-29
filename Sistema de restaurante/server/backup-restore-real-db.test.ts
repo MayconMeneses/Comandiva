@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -22,8 +23,8 @@ describe.skipIf(!process.env.DATABASE_URL)("backup e restore (scripts)", () => {
     return url.toString();
   };
   // Sem S3/criptografia/alerta herdados do ambiente: nada sai da máquina.
-  const script = (name: string, database: string, args: string[], cwd: string) =>
-    run(process.execPath, [resolve("scripts", name), ...args], { cwd, env: { PATH: process.env.PATH, DATABASE_URL: urlFor(database) } });
+  const script = (name: string, database: string, args: string[], cwd: string, extra: Record<string, string> = {}) =>
+    run(process.execPath, [resolve("scripts", name), ...args], { cwd, env: { PATH: process.env.PATH, DATABASE_URL: urlFor(database), ...extra } });
   let connection: mysql.Connection;
   let dir: string;
   const query = async (sql: string) => (await connection.query(sql))[0] as Record<string, unknown>[];
@@ -82,4 +83,46 @@ describe.skipIf(!process.env.DATABASE_URL)("backup e restore (scripts)", () => {
     await expect(script("restore-db.mjs", target, [broken, `--confirmar=${target}`], dir)).rejects.toMatchObject({ stderr: expect.stringContaining("Dump incompleto") });
     expect(await query(`SELECT id FROM ${target}.pratos`)).toHaveLength(2);
   });
+
+  it("retenção apaga só os automáticos vencidos, nunca o recém-feito nem os manuais", async () => {
+    const folder = join(dir, "retencao");
+    await script("backup-db.mjs", source, ["retencao/auto-hoje.tar.gz"], dir);
+    const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    for (const name of ["auto-velho.tar.gz", "backup-velho.tar.gz.enc", "manual-velho.tar.gz", "auto-recente.tar.gz"]) {
+      await writeFile(join(folder, name), "x");
+      if (name !== "auto-recente.tar.gz") await utimes(join(folder, name), old, old);
+    }
+    await script("backup-db.mjs", source, ["retencao/auto-hoje.tar.gz"], dir, { BACKUP_RETENTION_DAYS: "7" });
+    expect((await readdir(folder)).sort()).toEqual(["auto-hoje.tar.gz", "auto-recente.tar.gz", "manual-velho.tar.gz"]);
+  }, 60_000);
+
+  it("falha sai com erro, avisa o dono e não deixa temporário nem arquivo pela metade", async () => {
+    const alerts: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", chunk => (body += chunk));
+      req.on("end", () => {
+        alerts.push(body);
+        res.end("ok");
+      });
+    });
+    await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as { port: number };
+    try {
+      await expect(script("backup-db.mjs", `nao_existe_${suffix}`, ["falha/auto-hoje.tar.gz"], dir, { ALERT_WEBHOOK_URL: `http://127.0.0.1:${port}/` })).rejects.toMatchObject({ code: 1 });
+      expect(alerts.join()).toContain("Falha no backup");
+      expect((await readdir(join(dir, "backups"))).filter(name => name.startsWith("tmp-"))).toEqual([]);
+      expect(await readdir(join(dir, "falha")).catch(() => [])).toEqual([]);
+    } finally {
+      server.close();
+    }
+  }, 60_000);
+
+  it("backup criptografado restaura com a mesma chave", async () => {
+    const key = { BACKUP_ENCRYPTION_KEY: "chave-de-teste-do-backup" };
+    await script("backup-db.mjs", source, ["cripto/auto.tar.gz"], dir, key);
+    expect(await readdir(join(dir, "cripto"))).toEqual(["auto.tar.gz.enc"]);
+    await script("restore-db.mjs", target, ["cripto/auto.tar.gz.enc", `--confirmar=${target}`], dir, key);
+    expect(await query(`SELECT id FROM ${target}.pratos`)).toHaveLength(3);
+  }, 60_000);
 });
