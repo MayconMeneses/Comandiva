@@ -6,6 +6,7 @@ import { COLOR_THEME_KEYS } from "../../../shared/colorThemes";
 import { sendOwnerAlert } from "../../_core/alerts";
 import { getDb, getStoreSettings, recordAccountAudit } from "../../db";
 import { adminOnlyProcedure, adminProcedure, assertFeatureAvailable, router } from "../../_core/trpc";
+import { MAX_IMAGE_UPLOAD_BASE64, MAX_IMAGE_UPLOAD_BYTES } from "../../../shared/const";
 import { assertRealImageMatchesDeclaredType, storagePut } from "../../storage";
 
 export const adminSettingsRouter = router({
@@ -76,17 +77,17 @@ export const adminSettingsRouter = router({
   // (server/routers/admin/catalog.ts): SVG servido pelo bucket público sem
   // Content-Disposition executa <script>/onload embutido se a URL for
   // aberta direto. Ver auditoria de segurança.
-  uploadLogo: adminProcedure.input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(70_000_000) })).mutation(async ({ input }) => {
+  uploadLogo: adminProcedure.input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(MAX_IMAGE_UPLOAD_BASE64) })).mutation(async ({ input }) => {
     const bytes = Buffer.from(input.dataBase64, "base64");
-    if (!bytes.length || bytes.length > 45_000_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 45 MB." });
+    if (!bytes.length || bytes.length > MAX_IMAGE_UPLOAD_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 20 MB." });
     await assertRealImageMatchesDeclaredType(bytes, input.contentType);
     const safeFilename = input.filename.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
     const stored = await storagePut(`branding/logo/${Date.now()}-${safeFilename}`, bytes, input.contentType);
     return { url: stored.url };
   }),
-  uploadPixQr: adminOnlyProcedure.input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(70_000_000) })).mutation(async ({ input }) => {
+  uploadPixQr: adminOnlyProcedure.input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(MAX_IMAGE_UPLOAD_BASE64) })).mutation(async ({ input }) => {
     const bytes = Buffer.from(input.dataBase64, "base64");
-    if (!bytes.length || bytes.length > 45_000_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 45 MB." });
+    if (!bytes.length || bytes.length > MAX_IMAGE_UPLOAD_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 20 MB." });
     await assertRealImageMatchesDeclaredType(bytes, input.contentType);
     const safeFilename = input.filename.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
     const stored = await storagePut(`branding/pix/${Date.now()}-${safeFilename}`, bytes, input.contentType);

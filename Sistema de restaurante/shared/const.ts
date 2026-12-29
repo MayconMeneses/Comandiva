@@ -7,3 +7,7 @@ export const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
 // Trocar a senha ou pausar a conta derruba o login na hora (sessionsValidAfter), independente deste prazo.
 export const SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 30;
 export const NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
+// Teto do arquivo de imagem que chega ao servidor (depois da compressão no navegador; não há upload de vídeo).
+export const MAX_IMAGE_UPLOAD_BYTES = 20_000_000;
+// O mesmo teto em base64 (4 caracteres a cada 3 bytes).
+export const MAX_IMAGE_UPLOAD_BASE64 = Math.ceil(MAX_IMAGE_UPLOAD_BYTES / 3) * 4;

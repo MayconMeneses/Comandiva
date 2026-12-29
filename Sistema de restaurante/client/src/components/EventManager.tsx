@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { compressImageFile } from "@/lib/imageCompression";
+import { MAX_IMAGE_UPLOAD_BASE64 } from "@shared/const";
 import { trpc } from "@/lib/trpc";
 import { Loading } from "@/components/admin/shared";
 import { LockedFeatureFullPage } from "@/components/admin/LockedFeature";
@@ -42,6 +43,11 @@ export default function EventManager() {
       return;
     }
     void compressImageFile(file, { maxDimension: 2000 }).then(({ base64, contentType }) => {
+      // O limite do servidor vale para o que é enviado, já comprimido.
+      if (base64.length > MAX_IMAGE_UPLOAD_BASE64) {
+        toast.error("Essa imagem continua acima de 20 MB mesmo após a compressão. Escolha uma menor.");
+        return;
+      }
       uploadImage.mutate({ filename: file.name, contentType: contentType as "image/jpeg" | "image/png" | "image/webp", dataBase64: base64 });
     });
   };
