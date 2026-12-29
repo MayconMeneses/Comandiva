@@ -1,3 +1,23 @@
+import { isIPv6 } from "node:net";
+
+/**
+ * IP usado como chave de limite. Em IPv6 cada cliente costuma ter uma rede /64
+ * inteira e trocaria de endereço a cada tentativa: agrupa pelos 4 primeiros
+ * blocos. IPv4 (inclusive mapeado em "::ffff:") fica como está.
+ */
+export function rateLimitIp(ip: string | undefined): string {
+  if (!ip) return "sem-ip";
+  const address = ip.split("%")[0]!.toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+  if (mapped) return mapped[1]!;
+  if (!isIPv6(address)) return address;
+  const [head, tail] = address.replace(/\d+\.\d+\.\d+\.\d+$/, "0:0").split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(":")}::/64`;
+}
+
 const attempts = new Map<string, { count: number; firstAttemptAt: number; windowMs: number }>();
 
 const WINDOW_MS = 10 * 60 * 1000; // 10 minutos
@@ -43,6 +63,12 @@ export function checkRateLimit(key: string, options?: { maxAttempts?: number; wi
 
   entry.count += 1;
   return { allowed: true };
+}
+
+/** Devolve uma tentativa (ex.: login certo não gasta o limite do usuário). */
+export function refundRateLimit(key: string) {
+  const entry = attempts.get(key);
+  if (entry && entry.count > 0) entry.count -= 1;
 }
 
 /** Limpa as tentativas de uma chave (chamar após login bem-sucedido). */

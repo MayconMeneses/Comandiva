@@ -5,7 +5,7 @@ import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRes
 import { getSessionCookieOptions } from "../_core/cookies";
 import { assertWithinPlanLimit, assertWithinPlanLimitAndInsert } from "../_core/planLimits";
 import { GRANTABLE_STAFF_AREAS } from "../_core/permissions";
-import { checkRateLimit, clearRateLimit } from "../_core/rateLimit";
+import { checkRateLimit, clearRateLimit, rateLimitIp, refundRateLimit } from "../_core/rateLimit";
 import { sdk } from "../_core/sdk";
 import { adminOnlyProcedure, assertFeatureAvailable, publicProcedure, router } from "../_core/trpc";
 
@@ -34,20 +34,29 @@ async function translateAccountErrors<T>(action: () => Promise<T>): Promise<T> {
 
 export const teamRouter = router({
   login: publicProcedure.input(z.object({ username: usernameSchema, password: passwordSchema })).mutation(async ({ input, ctx }) => {
-    const rateLimitKey = `login:${ctx.req.ip}:${input.username.toLowerCase()}`;
+    const ip = rateLimitIp(ctx.req.ip);
+    const rateLimitKey = `login:${ip}:${input.username.toLowerCase()}`;
     const limit = checkRateLimit(rateLimitKey);
     if (!limit.allowed) {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     }
     // Limite por IP SOZINHO (além do por IP+usuário acima): sem ele, dava pra testar
     // uma senha em centenas de usuários diferentes sem nunca estourar o limite de ninguém.
-    const ipLimit = checkRateLimit(`login-ip:${ctx.req.ip}`, { maxAttempts: 30 });
+    const ipLimit = checkRateLimit(`login-ip:${ip}`, { maxAttempts: 30 });
     if (!ipLimit.allowed) {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((ipLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
+    }
+    // Limite por usuário, de qualquer IP: trocar de endereço não dá chutes sem fim.
+    // Fica depois dos limites por IP, para um IP já barrado não gastar o da conta.
+    const userKey = `login-user:${input.username.toLowerCase()}`;
+    const userLimit = checkRateLimit(userKey, { maxAttempts: 50, windowMs: 60 * 60 * 1000 });
+    if (!userLimit.allowed) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((userLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     }
     const account = await authenticateRestaurantAccount(input.username, input.password);
     if (!account) throw new TRPCError({ code: "UNAUTHORIZED", message: "Usuário ou senha inválidos." });
     clearRateLimit(rateLimitKey);
+    refundRateLimit(userKey);
     const token = await sdk.createSessionToken(account.user.openId, { name: account.user.name ?? account.credential.username });
     ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: SESSION_MAX_AGE_MS });
     return { name: account.user.name, role: account.user.role };
