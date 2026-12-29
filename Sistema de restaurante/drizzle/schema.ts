@@ -524,13 +524,12 @@ export const orders = mysqlTable(
     uniqueIndex("orders_public_code_unique").on(table.publicCode),
     uniqueIndex("orders_client_operation_id_unique").on(table.clientOperationId),
     index("orders_status_created_idx").on(table.status, table.createdAt),
-    // Substitui orders_customer_created_idx (customerId): nenhuma consulta do
-    // sistema filtra orders por customerId — todo o fluxo de rastreio de
-    // pedido/pedidos ativos filtra por customerPhone (server/db/orders.ts),
-    // caminho público consultado a cada 15s por quem está acompanhando um
-    // pedido. O índice antigo só custava escrita sem beneficiar leitura nenhuma.
+    // Rastreio de pedido/pedidos ativos filtra por customerPhone (server/db/orders.ts),
+    // caminho público consultado a cada 15s por quem está acompanhando um pedido.
     index("orders_customer_phone_created_idx").on(table.customerPhone, table.createdAt),
     index("orders_table_session_idx").on(table.tableSessionId),
+    // Relatório avançado: MIN(createdAt) por cliente (server/db/reports.ts) sai só do índice.
+    index("orders_customer_created_idx").on(table.customerId, table.createdAt),
     // Serve ORDER BY createdAt DESC sem filtro de status (admin.operationalSnapshot /
     // getAdminOrders, consultado a cada 10s por cada aba do painel operacional) — os
     // índices compostos acima começam por status/customerPhone e não servem essa ordenação.

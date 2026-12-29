@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, min } from "drizzle-orm";
 import { categories, orderItems, orders, products } from "../../drizzle/schema";
 import { getDb } from "./client";
 
@@ -192,14 +192,11 @@ export async function getReportsAdvanced(startAt: number, endAt: number) {
   // olha a data do PRIMEIRO pedido dele em toda a história (não só dentro do
   // período) — se caiu dentro do período, é cliente novo; senão, recorrente.
   const customerIds = [...new Set(current.map(row => row.customerId))];
+  // O banco devolve uma linha por cliente; sem o MIN viria o histórico inteiro.
   const firstOrderRows = customerIds.length
-    ? await db.select({ customerId: orders.customerId, createdAt: orders.createdAt }).from(orders).where(inArray(orders.customerId, customerIds))
+    ? await db.select({ customerId: orders.customerId, firstOrderAt: min(orders.createdAt) }).from(orders).where(inArray(orders.customerId, customerIds)).groupBy(orders.customerId)
     : [];
-  const firstOrderAtByCustomer = new Map<number, number>();
-  for (const row of firstOrderRows) {
-    const existing = firstOrderAtByCustomer.get(row.customerId);
-    if (existing == null || row.createdAt < existing) firstOrderAtByCustomer.set(row.customerId, row.createdAt);
-  }
+  const firstOrderAtByCustomer = new Map(firstOrderRows.map(row => [row.customerId, row.firstOrderAt]));
   let newCustomers = 0, returningCustomers = 0, newRevenueCents = 0, returningRevenueCents = 0;
   const seenInPeriod = new Set<number>();
   for (const row of current) {

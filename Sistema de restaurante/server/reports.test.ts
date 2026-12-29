@@ -5,7 +5,7 @@ import { categories, orderItems, orders, products } from "../drizzle/schema";
 // uma tabela é consultada devolve o N-ésimo item da fila dela. Reflete a
 // ordem real de chamadas em server/db/reports.ts (ex.: `orders` é consultada
 // primeiro pro período atual, depois pro período anterior).
-const mocks = vi.hoisted(() => ({ getDb: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getDb: vi.fn(), groupBy: vi.fn(async (_column: unknown, rows: unknown[]) => rows) }));
 vi.mock("./db/client", () => ({ getDb: mocks.getDb }));
 
 function fakeDb(queues: Map<unknown, unknown[][]>) {
@@ -13,11 +13,12 @@ function fakeDb(queues: Map<unknown, unknown[][]>) {
   return {
     select: () => ({
       from: (table: unknown) => ({
-        where: async () => {
+        where: () => {
           const index = callIndexByTable.get(table) ?? 0;
           callIndexByTable.set(table, index + 1);
           const queue = queues.get(table) ?? [];
-          return queue[index] ?? [];
+          const rows = queue[index] ?? [];
+          return Object.assign(Promise.resolve(rows), { groupBy: (column: unknown) => mocks.groupBy(column, rows) });
         },
       }),
     }),
@@ -101,9 +102,8 @@ describe("getReportsAdvanced", () => {
     // completo dos clientes (pra achar o primeiro pedido de cada um), depois
     // cancelados do período, depois total do período (incluindo cancelados).
     const customerHistory = [
-      { customerId: 1, createdAt: T0 }, // único pedido do cliente 1 é o de agora → novo
-      { customerId: 2, createdAt: T0 - 10 * DAY }, // cliente 2 já pediu antes → recorrente
-      { customerId: 2, createdAt: T0 + 1000 },
+      { customerId: 1, firstOrderAt: T0 }, // primeiro pedido do cliente 1 é o de agora → novo
+      { customerId: 2, firstOrderAt: T0 - 10 * DAY }, // cliente 2 já pediu antes → recorrente
     ];
     const cancelledInPeriod = [{ id: 50 }];
     const totalIncludingCancelled = [{ id: 1 }, { id: 2 }, { id: 50 }];
@@ -122,6 +122,8 @@ describe("getReportsAdvanced", () => {
     const { getReportsAdvanced } = await import("./db/reports");
     const result = await getReportsAdvanced(T0, T0 + DAY);
 
+    // O primeiro pedido vem agregado pelo banco, uma linha por cliente.
+    expect(mocks.groupBy).toHaveBeenCalledWith(orders.customerId, expect.anything());
     expect(result.newVsReturning).toMatchObject({ newCustomers: 1, returningCustomers: 1, newRevenueCents: 5000, returningRevenueCents: 3000 });
     expect(result.purchaseFrequency).toMatchObject({ distinctCustomers: 2, totalOrders: 2 });
     expect(result.cancellation).toMatchObject({ cancelledCount: 1, totalOrdersIncludingCancelled: 3 });
@@ -145,7 +147,7 @@ describe("getReportsAdvanced", () => {
     const productRowsCurrent = [{ id: 10, categoryId: 100 }, { id: 20, categoryId: 100 }];
     const productRowsPrevious = [{ id: 10, categoryId: 100 }];
     const categoryRows = [{ id: 100, name: "Categoria" }];
-    const customerHistory = [{ customerId: 1, createdAt: T0 }];
+    const customerHistory = [{ customerId: 1, firstOrderAt: T0 }];
     const cancelledInPeriod: unknown[] = [];
     const totalIncludingCancelled = [{ id: 1 }];
 
