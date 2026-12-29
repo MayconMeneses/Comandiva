@@ -62,43 +62,46 @@ export default function PendingOrderBanner() {
     setEntry(null);
   };
 
+  // A pendência só sai da faixa no sucesso, no conflito "já atualizado" ou em
+  // "Descartar": num erro qualquer ela fica, pra pessoa tentar de novo.
   const createOrder = trpc.order.create.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
     onSuccess: (result, order) => {
       // Só o pedido do próprio cliente: o do balcão é de outra pessoa.
       if (entry?.type === "order.create" && entry.screen === "checkout") saveOrderCode(order.customer.phone, result.publicCode);
+      discard();
       toast.success(`Pedido ${result.publicCode} confirmado.`);
       void utils.admin.orders.invalidate();
       void utils.admin.operationalSnapshot.invalidate();
     },
     onError: error => toast.error(error.message),
-    onSettled: discard,
   });
 
   const addRound = trpc.table.addRound.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
     onSuccess: () => {
+      discard();
       toast.success("Pedido enviado para a cozinha!");
       if (entry?.type === "table.addRound") void utils.table.resolve.invalidate({ token: entry.token });
     },
     onError: error => toast.error(error.message),
-    onSettled: discard,
   });
 
   const addManualRound = trpc.admin.addManualRound.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
     onSuccess: () => {
+      discard();
       toast.success("Rodada lançada na comanda.");
       void utils.admin.operationalSnapshot.invalidate();
       if (entry?.type === "admin.addManualRound") void utils.admin.sessionDetail.invalidate();
     },
     onError: error => toast.error(error.message),
-    onSettled: discard,
   });
 
   const updateOrderStatus = trpc.admin.updateOrderStatus.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
     onSuccess: () => {
+      discard();
       toast.success("Status do pedido atualizado.");
       void utils.admin.operationalSnapshot.invalidate();
       void utils.admin.orders.invalidate();
@@ -108,19 +111,21 @@ export default function PendingOrderBanner() {
     // certo antes da resposta se perder na queda — não é um erro de verdade,
     // só sincroniza a tela com o status real (texto neutro, ver
     // server/routers/admin/orders.ts).
-    onError: error => toast.error(error.data?.code === "CONFLICT" ? "Esse pedido já foi atualizado — a tela foi atualizada com o status mais recente." : error.message),
-    onSettled: discard,
+    onError: error => {
+      if (error.data?.code === "CONFLICT") discard();
+      toast.error(error.data?.code === "CONFLICT" ? "Esse pedido já foi atualizado — a tela foi atualizada com o status mais recente." : error.message);
+    },
   });
 
   const recordBillPayment = trpc.admin.recordBillPayment.useMutation({
     ...offlineResilienceMutationOptions(offlineResilienceEnabled),
     onSuccess: () => {
+      discard();
       toast.success("Pagamento registrado.");
       void utils.admin.operationalSnapshot.invalidate();
       if (entry?.type === "admin.recordBillPayment") void utils.admin.sessionDetail.invalidate();
     },
     onError: error => toast.error(error.message),
-    onSettled: discard,
   });
 
   if (!entry) return null;
