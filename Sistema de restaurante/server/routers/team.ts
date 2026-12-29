@@ -1,7 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME, SESSION_MAX_AGE_MS } from "../../shared/const";
-import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRestaurantAccessAccount, getRestaurantAccessAccountRole, getStoredStaffPermissions, listRestaurantAccessAccounts, recordAccountAudit, setRestaurantAccessAccountActive, updateRestaurantAccessAccount } from "../db";
+import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRestaurantAccessAccount, getRestaurantAccessAccountRole, getStoredStaffPermissions, isKnownLoginIp, listRestaurantAccessAccounts, recordAccountAudit, rememberLoginIp, setRestaurantAccessAccountActive, updateRestaurantAccessAccount } from "../db";
+import { sendOwnerAlert } from "../_core/alerts";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { assertWithinPlanLimit, assertWithinPlanLimitAndInsert } from "../_core/planLimits";
 import { GRANTABLE_STAFF_AREAS } from "../_core/permissions";
@@ -50,13 +51,24 @@ export const teamRouter = router({
     // Fica depois dos limites por IP, para um IP já barrado não gastar o da conta.
     const userKey = `login-user:${input.username.toLowerCase()}`;
     const userLimit = checkRateLimit(userKey, { maxAttempts: 50, windowMs: 60 * 60 * 1000 });
+    // Estourado o limite da conta, só continua tentando quem já entrou nela deste
+    // endereço (ainda sob os limites por IP acima): assim terceiros não trancam o
+    // dono fora errando a senha de propósito. O dono é avisado.
     if (!userLimit.allowed) {
+      void sendOwnerAlert("Muitas tentativas de login numa conta", `O usuário "${input.username}" passou do limite de tentativas por hora. Endereços novos ficam bloqueados; os que já entraram nessa conta continuam. Se não foi a equipe, troque a senha.`, "loginAttempts", "WARNING", "Autenticação");
+    }
+    if (!userLimit.allowed && !(ip !== "sem-ip" && (await isKnownLoginIp(input.username, ip)))) {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((userLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     }
     const account = await authenticateRestaurantAccount(input.username, input.password);
     if (!account) throw new TRPCError({ code: "UNAUTHORIZED", message: "Usuário ou senha inválidos." });
     clearRateLimit(rateLimitKey);
-    refundRateLimit(userKey);
+    // Só devolve o que foi de fato contado: acima do limite nada foi somado.
+    if (userLimit.allowed) refundRateLimit(userKey);
+    if (ip !== "sem-ip") {
+      // Falhar em lembrar o endereço não pode impedir um login certo.
+      await rememberLoginIp({ userId: account.user.id, actorName: account.user.name ?? input.username, username: input.username, ip }).catch(() => console.warn("[login] Não foi possível registrar o endereço do login."));
+    }
     const token = await sdk.createSessionToken(account.user.openId, { name: account.user.name ?? account.credential.username });
     ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: SESSION_MAX_AGE_MS });
     return { name: account.user.name, role: account.user.role };

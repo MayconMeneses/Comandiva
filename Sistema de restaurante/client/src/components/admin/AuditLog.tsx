@@ -15,6 +15,7 @@ const CHANGE_TYPE_LABELS: Record<string, string> = {
 
 const ACCOUNT_ACTION_LABELS: Record<string, string> = {
   "team.created": "Conta de equipe criada",
+  "team.loginNewIp": "Login de um novo endereço",
   "team.updated": "Conta de equipe editada",
   "team.paused": "Conta de equipe pausada",
   "team.reactivated": "Conta de equipe reativada",

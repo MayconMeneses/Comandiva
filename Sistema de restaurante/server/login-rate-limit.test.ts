@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "./_core/context";
 
-const mocks = vi.hoisted(() => ({ authenticate: vi.fn() }));
-vi.mock("./db", async importOriginal => ({ ...(await importOriginal<typeof import("./db")>()), authenticateRestaurantAccount: mocks.authenticate }));
+const mocks = vi.hoisted(() => ({ authenticate: vi.fn(), alert: vi.fn(), known: new Set<string>() }));
+vi.mock("./db", async importOriginal => ({ ...(await importOriginal<typeof import("./db")>()), authenticateRestaurantAccount: mocks.authenticate,
+  isKnownLoginIp: async (username: string, ip: string) => mocks.known.has(`${username}|${ip}`),
+  rememberLoginIp: async ({ username, ip }: { username: string; ip: string }) => { mocks.known.add(`${username}|${ip}`); },
+}));
+vi.mock("./_core/alerts", async importOriginal => ({ ...(await importOriginal<typeof import("./_core/alerts")>()), sendOwnerAlert: mocks.alert }));
 vi.mock("./_core/sdk", async importOriginal => {
   const actual = await importOriginal<typeof import("./_core/sdk")>();
   return { ...actual, sdk: { ...actual.sdk, createSessionToken: async () => "token" } };
@@ -21,6 +25,26 @@ describe("limite de tentativas de login", () => {
     mocks.authenticate.mockResolvedValue(undefined);
     for (let n = 0; n < 50; n++) await expect(login(`10.1.${n}.1`, "caixa")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     await expect(login("10.2.0.1", "caixa")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  });
+
+  it("acima do limite da conta, o endereço que já entrou nela continua; o novo não; o dono é avisado", async () => {
+    mocks.alert.mockClear();
+    const account = { user: { id: 1, openId: "x", name: "X", role: "admin" }, credential: { id: 1, username: "dono" } };
+    mocks.authenticate.mockResolvedValue(account);
+    await login("192.0.2.1", "dono");
+    mocks.authenticate.mockResolvedValue(undefined);
+    for (let n = 0; n < 50; n++) await expect(login(`10.3.${n}.1`, "dono")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(mocks.alert).not.toHaveBeenCalled();
+    mocks.authenticate.mockResolvedValue(account);
+    await expect(login("10.4.0.1", "dono")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    await expect(login("192.0.2.1", "dono")).resolves.toMatchObject({ role: "admin" });
+    expect(mocks.alert).toHaveBeenCalled();
+    // O login certo acima do limite não devolve vaga para endereços novos.
+    await expect(login("10.4.0.2", "dono")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    // O endereço conhecido continua sob o limite por IP.
+    mocks.authenticate.mockResolvedValue(undefined);
+    for (let n = 0; n < 8; n++) await expect(login("192.0.2.1", "dono")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(login("192.0.2.1", "dono")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   });
 
   it("IPv6: endereços do mesmo /64 dividem o limite", async () => {
