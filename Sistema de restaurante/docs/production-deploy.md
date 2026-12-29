@@ -221,6 +221,8 @@ ainda for a senha de exemplo do `env.example`, nem em qualquer instalação se o
 (veja o motivo em `docker compose ... logs app`). O seed só cria o administrador inicial quando
 não existe nenhum. A conta de `BOOTSTRAP_ADMIN_USERNAME` é marcada como principal
 (`PRIMARY_ADMIN_OPEN_ID`); numa instalação antiga, essa pessoa precisa entrar de novo uma vez.
+Para marcar bastam essas duas variáveis (a senha não é necessária) e a conta estar ativa; se
+nenhuma ficar marcada, o log do boot avisa (`Nenhuma conta marcada como administrador principal`).
 
 ## Etapa 11 — Testar o menu público
 

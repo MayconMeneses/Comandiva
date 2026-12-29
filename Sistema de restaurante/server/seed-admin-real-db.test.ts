@@ -66,6 +66,31 @@ describe.skipIf(!process.env.DATABASE_URL)("seed: administrador inicial", () => 
     expect(await admins()).toEqual([{ username: "dono", openId: "admin-principal" }]);
   }, 60_000);
 
+  const UNMARKED = "Nenhuma conta marcada como administrador principal";
+
+  it("marca o administrador principal só com o usuário e o openId, sem nome nem senha", async () => {
+    await connection.query(`UPDATE ${database}.users SET openId = 'restaurant_admin_antigo'`);
+    const result = await seed({ BOOTSTRAP_ADMIN_NAME: "", BOOTSTRAP_ADMIN_PASSWORD: "" });
+    expect(await admins()).toEqual([{ username: "dono", openId: "admin-principal" }]);
+    expect(result.stderr).not.toContain(UNMARKED);
+  }, 60_000);
+
+  it("não marca conta pausada e avisa no log", async () => {
+    await connection.query(`UPDATE ${database}.users SET openId = 'restaurant_admin_antigo'`);
+    await connection.query(`UPDATE ${database}.restaurant_staff_credentials SET active = 0`);
+    const result = await seed();
+    expect(await admins()).toEqual([{ username: "dono", openId: "restaurant_admin_antigo" }]);
+    expect(result.stderr).toContain(UNMARKED);
+    await connection.query(`UPDATE ${database}.restaurant_staff_credentials SET active = 1`);
+  }, 60_000);
+
+  it("avisa quando o usuário do .env não é de nenhum administrador", async () => {
+    const result = await seed({ BOOTSTRAP_ADMIN_USERNAME: "ninguem" });
+    expect(result.stderr).toContain(UNMARKED);
+    expect(await admins()).toEqual([{ username: "dono", openId: "restaurant_admin_antigo" }]);
+    await seed();
+  }, 60_000);
+
   it("não recria a conta do .env quando já existe outro administrador", async () => {
     await seed({ BOOTSTRAP_ADMIN_USERNAME: "outro", PRIMARY_ADMIN_OPEN_ID: "" });
     expect((await admins()).map(row => row.username)).toEqual(["dono"]);
