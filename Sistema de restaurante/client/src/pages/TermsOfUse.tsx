@@ -10,6 +10,8 @@ import { isMarcaBackground, MARCA_GRADIENT } from "@shared/colorThemes";
 export default function TermsOfUse() {
   const [, setLocation] = useLocation();
   const settings = trpc.catalog.settings.useQuery();
+  // O responsável pelos pedidos e pelos dados é o RESTAURANTE (nome, endereço e telefone vêm das configurações dele).
+  const store = settings.data?.storeName?.trim() || "o restaurante";
   const marca = isMarcaBackground(settings.data?.customBackgroundColor);
   useEffect(() => { applyColorTheme(settings.data?.colorTheme, settings.data?.customBackgroundColor); }, [settings.data?.colorTheme, settings.data?.customBackgroundColor]);
   return (
@@ -17,7 +19,7 @@ export default function TermsOfUse() {
       <header className="border-b bg-[#fffdf8] text-[#231d18]">
         <div className="page-shell flex h-16 items-center justify-between">
           <button onClick={() => setLocation("/")} className="flex items-center gap-2 text-sm font-semibold"><ArrowLeft className="h-4 w-4" />Voltar ao cardápio</button>
-          <span className="font-display text-xl font-bold">Comandiva</span>
+          <span className="font-display text-xl font-bold">{settings.data?.storeName}</span>
           <span className="w-32" />
         </div>
       </header>
@@ -28,18 +30,19 @@ export default function TermsOfUse() {
 
         <div className={`prose prose-sm mt-8 max-w-none space-y-6 ${marca ? "text-[#e4e9f5]" : "text-[#3a2f25]"}`}>
           <section>
-            <h2 className="font-display text-xl font-bold">1. Aceitação</h2>
-            <p>Ao fazer um pedido pelo site do Comandiva, você concorda com estes Termos de Uso e com a nossa <a href="/politica-de-privacidade" className="font-semibold text-primary underline">Política de Privacidade</a>.</p>
+            <h2 className="font-display text-xl font-bold">1. Quem vende e o que é este site</h2>
+            <p>Este é o site de pedidos de <strong>{store}</strong>{settings.data?.address ? `, em ${settings.data.address}` : ""}. Ao fazer um pedido, você compra diretamente do restaurante e concorda com estes Termos de Uso. O uso dos seus dados está explicado na Política de Privacidade.</p>
+            <p>O <strong>Comandiva</strong> é apenas o sistema usado pelo restaurante. O fornecedor do sistema não vende, não prepara e não entrega os produtos, e não recebe o valor do seu pedido.</p>
           </section>
 
           <section>
             <h2 className="font-display text-xl font-bold">2. Pedidos e pagamento</h2>
-            <p>Os preços exibidos no cardápio já incluem os valores dos itens; a taxa de entrega, quando aplicável, é somada no checkout antes da confirmação. Aceitamos as formas de pagamento indicadas na tela de finalização do pedido (Pix, dinheiro, cartão na entrega e, quando disponível, cartão online). Ao escolher pagamento com cartão online, você será redirecionado para a página segura da processadora de pagamento — o Comandiva não tem acesso aos dados do seu cartão.</p>
+            <p>Os preços exibidos no cardápio já incluem os valores dos itens; a taxa de entrega, quando aplicável, é somada no checkout antes da confirmação. O restaurante aceita as formas de pagamento indicadas na tela de finalização do pedido (Pix, dinheiro, cartão na entrega e, quando disponível, cartão online). Ao escolher pagamento com cartão online, você será redirecionado para a página segura da processadora de pagamento — nem o restaurante nem o sistema Comandiva têm acesso ao número do seu cartão.</p>
           </section>
 
           <section>
             <h2 className="font-display text-xl font-bold">3. Cancelamento e direito de arrependimento</h2>
-            <p>Por se tratar de gêneros alimentícios preparados sob encomenda e de natureza perecível, o pedido não pode ser cancelado após o início do preparo. Caso identifique um problema com o pedido recebido (item incorreto, ausente ou fora do padrão de qualidade), entre em contato imediatamente pelo WhatsApp do restaurante para que possamos resolver — nos termos do Código de Defesa do Consumidor (Lei nº 8.078/1990).</p>
+            <p>Por se tratar de gêneros alimentícios preparados sob encomenda e de natureza perecível, o pedido não pode ser cancelado após o início do preparo. Caso identifique um problema com o pedido recebido (item incorreto, ausente ou fora do padrão de qualidade), entre em contato imediatamente pelo WhatsApp do restaurante para resolver. Nada nestes termos reduz os direitos que o Código de Defesa do Consumidor (Lei nº 8.078/1990) garante a você.</p>
           </section>
 
           <section>
@@ -49,7 +52,7 @@ export default function TermsOfUse() {
 
           <section>
             <h2 className="font-display text-xl font-bold">5. Responsabilidades</h2>
-            <p>É responsabilidade do cliente informar corretamente o endereço de entrega e um telefone de contato válido. O Comandiva não se responsabiliza por atrasos ou não-entrega decorrentes de informações incorretas fornecidas no pedido.</p>
+            <p>É responsabilidade do cliente informar corretamente o endereço de entrega e um telefone de contato válido. O restaurante responde pelos produtos, preços, preparo, entrega e atendimento, e não responde por atraso ou falta de entrega causados por informação incorreta no pedido. Ligue ou escreva ao restaurante para qualquer assunto do pedido.</p>
           </section>
 
           <section>
