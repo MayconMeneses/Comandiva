@@ -32,7 +32,7 @@ vi.mock("./_core/alerts", () => ({ sendOwnerAlert: mocks.sendOwnerAlert }));
 
 import { adminOrdersRouter } from "./routers/admin/orders";
 import { catalogRouter } from "./routers/catalog";
-import { getActiveOrdersByPhone, getAdminOrders, markOrderPaymentPaidByPublicCode } from "./db/orders";
+import { getActiveOrdersByPhone, getAdminOrders, markOrderPaymentFailedByPublicCode, markOrderPaymentPaidByPublicCode } from "./db/orders";
 
 const dialect = new MySqlDialect();
 const render = (cond: unknown) => dialect.sqlToQuery(cond as SQL);
@@ -140,5 +140,32 @@ describe("pagamento confirmado em pedido cancelado", () => {
     const { db } = fakeSelectDb([[order], [{ id: 3, status: "REFUNDED", providerReference: "ref-1" }]]);
     await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
     expect(mocks.sendOwnerAlert).not.toHaveBeenCalled();
+  });
+});
+
+describe("duas cobranças no mesmo pedido", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const order = { id: 7, status: "PENDING", totalCents: 1000, paymentStatus: "PAID" };
+  const paid = { id: 3, status: "PAID", providerReference: "ref-1" };
+
+  it("segundo pagamento aprovado com outra referência alerta o dono e não sobrescreve o primeiro", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [paid]]);
+    await markOrderPaymentPaidByPublicCode("ABC", "ref-2", db as never);
+    expect(mocks.sendOwnerAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOwnerAlert.mock.calls[0][0]).toContain("Segundo pagamento");
+    expect(mocks.sendOwnerAlert.mock.calls[0][1]).toContain("ref-2");
+    expect(wheres).toHaveLength(2); // nenhum UPDATE
+  });
+
+  it.each(["REFUNDED", "EXPIRED"] as const)("aviso %s de referência que não é a atual não altera o pedido", async status => {
+    const { db, wheres } = fakeSelectDb([[order], [paid]]);
+    await markOrderPaymentFailedByPublicCode("ABC", "ref-2", status, db as never);
+    expect(wheres).toHaveLength(2); // nenhum UPDATE
+  });
+
+  it("estorno da referência atual continua sendo aplicado", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [paid]]);
+    await markOrderPaymentFailedByPublicCode("ABC", "ref-1", "REFUNDED", db as never);
+    expect(wheres).toHaveLength(3);
   });
 });
