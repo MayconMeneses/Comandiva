@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { customerAddresses, customerChangeLogs, customers, orders } from "../../drizzle/schema";
 import { getDb } from "./client";
 
@@ -58,7 +58,30 @@ export async function getCustomerByPhone(phone: string) {
   return { ...customer, addresses };
 }
 
+/**
+ * O aparelho prova que o telefone é dele com o código de um pedido anterior já
+ * CONCLUÍDO. Só ter um código não basta: qualquer um faz um pedido falso com o
+ * telefone de outra pessoa e recebe o código dele.
+ */
+export async function hasCompletedOrderWithCode(phone: string, codes: string[]) {
+  if (!codes.length) return false;
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const [order] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.customerPhone, phone), eq(orders.status, "COMPLETED"), inArray(orders.publicCode, codes)))
+    .limit(1);
+  return Boolean(order);
+}
+
+/**
+ * Cria o cliente; um cadastro que já existe só muda com `overwrite` (equipe
+ * logada ou aparelho que provou ser o dono). O nome e o endereço de cada pedido
+ * ficam gravados no próprio pedido, não dependem deste cadastro.
+ */
 export async function saveCustomerProfile(input: {
+  overwrite?: boolean;
   phone: string;
   name: string;
   address?: {
@@ -78,6 +101,7 @@ export async function saveCustomerProfile(input: {
   const found = await getCustomerByPhone(input.phone);
   let customerId: number;
   if (found) {
+    if (!input.overwrite) return found;
     customerId = found.id;
     await db.update(customers).set({ name: input.name, updatedAt: now }).where(eq(customers.id, customerId));
     await db.insert(customerChangeLogs).values({
@@ -112,6 +136,7 @@ export async function saveCustomerProfile(input: {
       if (errorCode !== "ER_DUP_ENTRY") throw error;
       const raceWinner = await getCustomerByPhone(input.phone);
       if (!raceWinner) throw error;
+      if (!input.overwrite) return raceWinner;
       customerId = raceWinner.id;
       await db.update(customers).set({ name: input.name, updatedAt: now }).where(eq(customers.id, customerId));
     }

@@ -22,6 +22,12 @@ describe("dados do cliente guardados no aparelho", () => {
     expect(loadSavedCustomer("85999991234")).toMatchObject({ name: "Maria Silva", address });
   });
 
+  it("quem disse que não é a pessoa salva não herda o endereço dela", () => {
+    saveCustomer({ phone: "85999991234", name: "Maria", address });
+    saveCustomer({ phone: "85999991234", name: "João" }, { keepAddress: false });
+    expect(loadSavedCustomer("85999991234")).toEqual({ phone: "85999991234", name: "João", address: null });
+  });
+
   it("outro telefone substitui o anterior e não herda o endereço dele", () => {
     saveCustomer({ phone: "85999991234", name: "Maria", address });
     saveCustomer({ phone: "85999990000", name: "João" });

@@ -36,10 +36,13 @@ export function loadSavedCustomer(phone: string): SavedCustomer | null {
   return saved && saved.phone === phone ? saved : null;
 }
 
-/** Guarda os dados do pedido confirmado. Retirada no balcão não apaga o endereço já salvo. */
-export function saveCustomer(customer: { phone: string; name: string; address?: SavedAddress }): void {
+/**
+ * Guarda os dados do pedido confirmado. Retirada no balcão não apaga o endereço
+ * já salvo, a não ser que a pessoa tenha dito que não é ela (`keepAddress: false`).
+ */
+export function saveCustomer(customer: { phone: string; name: string; address?: SavedAddress }, { keepAddress = true } = {}): void {
   try {
-    const address = customer.address ?? loadSavedCustomer(customer.phone)?.address ?? null;
+    const address = customer.address ?? (keepAddress ? loadSavedCustomer(customer.phone)?.address : null) ?? null;
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ phone: customer.phone, name: customer.name, address }));
   } catch {
     // Navegador sem armazenamento: o cliente só digita de novo no próximo pedido.

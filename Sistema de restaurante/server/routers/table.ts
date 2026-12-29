@@ -50,7 +50,7 @@ export async function addRoundToTable(params: {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
   const customer = params.customer
-    ? await saveCustomerProfile({ phone: params.customer.phone, name: params.customer.name })
+    ? await saveCustomerProfile({ phone: params.customer.phone, name: params.customer.name, overwrite: params.origin === "GARCOM" })
     : await getOrCreateWalkInCustomer();
   if (!customer) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Não foi possível registrar o cliente." });
   // Comanda + orders + orderItems + orderItemAddons + orderStatusHistory numa
@@ -71,8 +71,8 @@ export async function addRoundToTable(params: {
       origin: params.origin,
       paymentMethod: null, // decidido no fechamento da comanda (table_bill_payments), não por rodada
       customerId: customer.id,
-      customerName: customer.name,
-      customerPhone: customer.phone,
+      customerName: params.customer?.name ?? customer.name,
+      customerPhone: params.customer?.phone ?? customer.phone,
       customerNote: params.customerNote,
       tableSessionId: session.id,
       historyNote: params.historyNote,

@@ -18,7 +18,7 @@ import {
 } from "../../drizzle/schema";
 import { addressMatchesRoute, calculateCartTotal, formatCurrency, isCategoryCurrentlyAvailable } from "../../shared/orderDomain";
 import { CURRENT_TERMS_VERSION } from "../../shared/legal";
-import { getActiveOrdersByPhone, getDb, getOrderByTrackingCode, getStoreSettings, saveCustomerProfile, savePixChargeForOrder, type DbOrTx } from "../db";
+import { getActiveOrdersByPhone, getDb, getOrderByTrackingCode, getStoreSettings, hasCompletedOrderWithCode, saveCustomerProfile, savePixChargeForOrder, type DbOrTx } from "../db";
 import { getActiveGatewayAndProvider, PaymentConfigError } from "../payments/paymentService";
 import { ENV } from "../_core/env";
 import { withoutPixFields } from "../_core/publicSettings";
@@ -49,6 +49,9 @@ const checkoutSchema = z.object({
   // handler abaixo) — um cliente anônimo não consegue se marcar como
   // "pedido de balcão" só por mandar esse campo no corpo da requisição.
   origin: z.enum(["SITE", "BALCAO"]).optional(),
+  // Códigos de pedidos que este aparelho já fez com o mesmo telefone: sem um
+  // deles (ou login da equipe) o pedido não altera o cadastro existente.
+  ownerProofCodes: z.array(z.string().min(4).max(16)).max(20).optional(),
   // Chave de idempotência gerada pelo cliente (client/src/lib/randomId.ts) —
   // ver comentário em insertPricedOrder. Não usa .uuid() estrito de
   // propósito: o fallback sem crypto.randomUUID (contexto HTTP sem TLS) não
@@ -371,7 +374,8 @@ export const orderRouter = router({
     }
     const isStaff = ctx.user?.role === "admin" || ctx.user?.role === "staff";
     const origin = input.origin === "BALCAO" && isStaff ? "BALCAO" as const : "SITE" as const;
-    const customer = await saveCustomerProfile({ phone: input.customer.phone, name: input.customer.name, address: input.address });
+    const overwrite = isStaff || (input.ownerProofCodes?.length ? await hasCompletedOrderWithCode(input.customer.phone, input.ownerProofCodes) : false);
+    const customer = await saveCustomerProfile({ phone: input.customer.phone, name: input.customer.name, address: input.address, overwrite });
     if (!customer) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Não foi possível registrar o cliente." });
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
@@ -389,8 +393,9 @@ export const orderRouter = router({
         origin,
         paymentMethod: input.paymentMethod,
         customerId: customer.id,
-        customerName: customer.name,
-        customerPhone: customer.phone,
+        // O que foi digitado neste pedido, não o que está no cadastro.
+        customerName: input.customer.name,
+        customerPhone: input.customer.phone,
         changeForCents: input.changeForCents,
         customerNote: input.customerNote,
         address: input.address,
