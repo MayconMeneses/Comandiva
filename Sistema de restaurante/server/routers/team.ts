@@ -16,10 +16,11 @@ const permissionsSchema = z.array(z.enum(GRANTABLE_STAFF_AREAS)).nullable().opti
 // As funções de conta (server/db/users.ts) lançam Error simples para regras de
 // negócio previsíveis. Sem esta tradução, um id inexistente ou a tentativa de
 // remover o admin principal virava "Erro interno" + alerta no Telegram.
-const ACCOUNT_BUSINESS_ERRORS: Array<{ message: string; code: "NOT_FOUND" | "BAD_REQUEST" }> = [
+const ACCOUNT_BUSINESS_ERRORS: Array<{ message: string; code: "NOT_FOUND" | "BAD_REQUEST" | "FORBIDDEN" }> = [
   { message: "Acesso não encontrado.", code: "NOT_FOUND" },
   { message: "O administrador principal não pode ser pausado.", code: "BAD_REQUEST" },
   { message: "O administrador principal não pode ser removido.", code: "BAD_REQUEST" },
+  { message: "Só o próprio administrador principal pode alterar a senha ou o acesso dele.", code: "FORBIDDEN" },
 ];
 async function translateAccountErrors<T>(action: () => Promise<T>): Promise<T> {
   try {
@@ -89,7 +90,7 @@ export const teamRouter = router({
       const changed = currentPermissions.length !== input.permissions.length || !input.permissions.every(area => currentPermissions.includes(area));
       if (changed) await assertFeatureAvailable("advanced_team");
     }
-    const result = await translateAccountErrors(() => updateRestaurantAccessAccount(input));
+    const result = await translateAccountErrors(() => updateRestaurantAccessAccount(input, ctx.user.id));
     await recordAccountAudit({
       actorUserId: ctx.user.id,
       actorName: ctx.user.name ?? ctx.user.openId,
