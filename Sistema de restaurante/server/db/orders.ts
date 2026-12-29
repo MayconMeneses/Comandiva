@@ -296,14 +296,17 @@ export async function markOrderPaymentFailedByPublicCode(publicCode: string, pro
  * no cliente a partir do copia-e-cola, não guardamos a imagem base64 do
  * gateway (evita inchar o banco com uma imagem que só serve por algumas
  * horas). `providerReference` é o id do pagamento no gateway — mesmo campo
- * que createCardPayment/webhook já usam pra cartão.
+ * que createCardPayment/webhook já usam pra cartão. A cobrança nova volta o
+ * pagamento a PENDING (o anterior podia estar EXPIRED); pago ou estornado não
+ * é tocado.
  */
 export async function savePixChargeForOrder(orderId: number, charge: { providerReference: string; pixCopyPaste: string; expiresAt: number }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   await db.update(payments).set({
+    status: "PENDING",
     providerReference: charge.providerReference,
     metadata: JSON.stringify({ pixCopyPaste: charge.pixCopyPaste, pixExpiresAt: charge.expiresAt }),
     updatedAt: Date.now(),
-  }).where(eq(payments.orderId, orderId));
+  }).where(and(eq(payments.orderId, orderId), notInArray(payments.status, ["PAID", "REFUNDED"])));
 }

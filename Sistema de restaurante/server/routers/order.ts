@@ -425,6 +425,23 @@ export const orderRouter = router({
     const orders = await getActiveOrdersByPhone(input.phone);
     if (!orders.length) throw new TRPCError({ code: "NOT_FOUND", message: "Não encontramos pedido em andamento para este telefone." });
     const staticPix = orders.some(order => order.paymentMethod === "PIX" && order.payment?.status === "PENDING") ? await getStaticPix() : null;
+    // Cobrança automática que venceu (pelo aviso do gateway ou pelo relógio):
+    // o cliente pode gerar outra, desde que o gateway ainda faça Pix.
+    const hasExpiredPixCharge = (order: (typeof orders)[number]) => {
+      if (order.paymentMethod !== "PIX" || (order.payment?.status !== "PENDING" && order.payment?.status !== "EXPIRED") || !order.payment.metadata) return false;
+      try {
+        const saved = JSON.parse(order.payment.metadata) as { pixExpiresAt?: number };
+        return Boolean(saved.pixExpiresAt) && (order.payment.status === "EXPIRED" || saved.pixExpiresAt! <= Date.now());
+      } catch {
+        return false;
+      }
+    };
+    let gatewayPix = false;
+    if (orders.some(hasExpiredPixCharge)) {
+      try {
+        gatewayPix = (await getActiveGatewayAndProvider()).provider.getCapabilities().pix;
+      } catch { /* sem gateway ativo não há como gerar outra cobrança */ }
+    }
     return orders.map(order => {
       // Só entrega o Pix pra tela enquanto ele ainda faz sentido pro cliente
       // pagar — pagamento já resolvido (de um jeito ou de outro) ou cobrança
@@ -448,6 +465,8 @@ export const orderRouter = router({
       paymentStatus: order.payment?.status ?? null,
       pixCharge,
       pixManual,
+      // O código do pedido só sai daqui quando a tela precisa dele pra gerar o Pix novo.
+      regeneratePixCode: gatewayPix && hasExpiredPixCharge(order) ? order.publicCode : null,
       totalCents: order.totalCents,
       createdAt: order.createdAt,
       items: order.items.map(item => ({
@@ -559,12 +578,14 @@ export const orderRouter = router({
     // Ver o mesmo guard/comentário em createCardPayment logo acima.
     if (order.status === "CANCELLED") throw new TRPCError({ code: "BAD_REQUEST", message: "Este pedido foi cancelado e não aceita mais pagamento." });
     if (order.payment?.status === "PAID") throw new TRPCError({ code: "BAD_REQUEST", message: "Este pedido já está pago." });
+    if (order.payment?.status === "REFUNDED") throw new TRPCError({ code: "BAD_REQUEST", message: "O pagamento deste pedido foi estornado. Fale com a equipe." });
     // Já existe uma cobrança Pix em aberto pra este pedido (cliente atualizou
     // a página, ou clicou de novo) — devolve a mesma em vez de gerar outra:
     // o índice único em payments.orderId de qualquer forma impede duas
     // cobranças reais em paralelo, mas reaproveitar evita criar uma segunda
     // cobrança "órfã" direto no Mercado Pago que nunca seria reconciliada.
-    if (order.payment?.method === "PIX" && order.payment.providerReference && order.payment.metadata) {
+    // Cobrança que o gateway já deu como vencida não é reaproveitada.
+    if (order.payment?.method === "PIX" && order.payment.status !== "EXPIRED" && order.payment.providerReference && order.payment.metadata) {
       const saved = JSON.parse(order.payment.metadata) as { pixCopyPaste?: string; pixExpiresAt?: number };
       if (saved.pixCopyPaste && saved.pixExpiresAt && saved.pixExpiresAt > Date.now()) {
         return { pixCopyPaste: saved.pixCopyPaste, expiresAt: saved.pixExpiresAt };
