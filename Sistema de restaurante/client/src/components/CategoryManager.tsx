@@ -156,7 +156,7 @@ export default function CategoryManager() {
                   <div className="flex-1">
                     <Input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => handleImageFile(event.target.files?.[0])} className="h-10 rounded-xl bg-white file:mr-3 file:rounded-lg file:border-0 file:bg-[#f3eadf] file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
                     {uploadImage.isPending && <p className="mt-1 text-xs text-muted-foreground">Enviando imagem…</p>}
-                    {uploadImage.error && <p className="mt-1 text-xs text-red-700">{uploadImage.error.message}</p>}
+                    {uploadImage.error && <p role="alert" className="mt-1 text-xs text-red-700">{uploadImage.error.message}</p>}
                     {form.imageUrl && <button type="button" onClick={() => setForm({ ...form, imageUrl: "" })} className="mt-1 text-xs font-semibold text-primary hover:underline">Remover e usar ícone padrão</button>}
                   </div>
                 </div>
@@ -170,7 +170,7 @@ export default function CategoryManager() {
               </div>
               <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.active} onChange={event => setForm({ ...form, active: event.target.checked })} className="h-4 w-4 accent-primary" />Categoria ativa (visível no cardápio)</label>
             </div>
-            {save.error ? <p className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
+            {save.error ? <p role="alert" className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
             <Button disabled={save.isPending || uploadImage.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{save.isPending ? "Salvando…" : "Salvar categoria"}</Button>
           </form>
         </div>

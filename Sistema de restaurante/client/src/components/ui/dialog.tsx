@@ -145,6 +145,13 @@ function DialogContent({
   );
 }
 
+/** Conteúdo de diálogo no próprio lugar da árvore, sem portal nem posição: gavetas e folhas (sacola). */
+function DialogPanel({
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  return <DialogPrimitive.Content data-slot="dialog-panel" {...props} />;
+}
+
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -202,6 +209,7 @@ export {
   DialogFooter,
   DialogHeader,
   DialogOverlay,
+  DialogPanel,
   DialogPortal,
   DialogTitle,
   DialogTrigger

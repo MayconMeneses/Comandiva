@@ -195,6 +195,8 @@ button:disabled { cursor: not-allowed; }
 .mm-storefront.theme-dark .mm-product-dialog,
 .mm-storefront.theme-dark .mm-success-dialog { background: #1d1511 !important; color: #fffaf3; }
 .mm-storefront.theme-dark .mm-cart-summary { background: #2b1d16 !important; }
+/* O cinza do texto secundário (#736452) é para fundo claro; nas superfícies escuras ele precisa clarear (sacola). */
+.mm-storefront.theme-dark .mm-cart-panel .text-\[\#736452\] { color: #b9aa96; }
 .mm-storefront.theme-dark .mm-cart-quantity,
 .mm-storefront.theme-dark .mm-addon-option,
 .mm-storefront.theme-dark .mm-success-dialog button[class*="bg-[#fffdf8"] { background: #30221a !important; color: #fffaf3; border-color: #6d5140; }

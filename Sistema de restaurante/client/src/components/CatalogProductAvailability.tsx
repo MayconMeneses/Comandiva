@@ -141,7 +141,7 @@ export default function CatalogProductAvailability() {
         })}
       </div>
 
-      {remove.error ? <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{remove.error.message}</p> : null}
+      {remove.error ? <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{remove.error.message}</p> : null}
 
       {editing ? (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/45 p-4">
@@ -152,7 +152,7 @@ export default function CatalogProductAvailability() {
               <div className="grid gap-4 sm:grid-cols-2"><div><Label>Nome</Label><Input required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-[#fffdfa]" /></div><div><Label>Preço (R$)</Label><Input required inputMode="decimal" value={form.price} onChange={event => setForm({ ...form, price: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-[#fffdfa]" /></div></div>
               <div><Label>Descrição</Label><Textarea value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} className="mt-1.5 min-h-20 rounded-xl bg-[#fffdfa]" /></div>
               <div><Label>Tempo de preparo (minutos)</Label><Input required type="number" min="1" value={form.preparationMinutes} onChange={event => setForm({ ...form, preparationMinutes: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-[#fffdfa]" /></div>
-              <div className="grid gap-3 rounded-2xl border border-[#e5d9ca] bg-[#fffaf4] p-4"><div><Label>URL da imagem</Label><Input value={form.imageUrl} onChange={event => { setForm({ ...form, imageUrl: event.target.value }); setFileName(""); }} placeholder="https://… ou /assets/…" className="mt-1.5 h-11 rounded-xl bg-white" /></div><div><Label>Ou importar nova imagem</Label><label className="mt-1.5 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#cdae90] bg-white p-3 text-sm font-semibold text-[#724d3c] hover:border-primary"><ImagePlus className="h-4 w-4" />{upload.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Enviando…</> : fileName || "Importar imagem do dispositivo"}<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={chooseFile} /></label><p className="mt-1.5 text-xs text-[#806a5a]">JPG, PNG, WEBP ou AVIF de até 20 MB.</p></div>{form.imageUrl ? <img src={form.imageUrl} alt="Prévia do produto" className="h-28 w-full rounded-xl object-cover" /> : null}{uploadError || upload.error ? <p className="text-sm text-red-700">{uploadError || upload.error?.message}</p> : null}</div>
+              <div className="grid gap-3 rounded-2xl border border-[#e5d9ca] bg-[#fffaf4] p-4"><div><Label>URL da imagem</Label><Input value={form.imageUrl} onChange={event => { setForm({ ...form, imageUrl: event.target.value }); setFileName(""); }} placeholder="https://… ou /assets/…" className="mt-1.5 h-11 rounded-xl bg-white" /></div><div><Label>Ou importar nova imagem</Label><label className="mt-1.5 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#cdae90] bg-white p-3 text-sm font-semibold text-[#724d3c] hover:border-primary"><ImagePlus className="h-4 w-4" />{upload.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Enviando…</> : fileName || "Importar imagem do dispositivo"}<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={chooseFile} /></label><p className="mt-1.5 text-xs text-[#806a5a]">JPG, PNG, WEBP ou AVIF de até 20 MB.</p></div>{form.imageUrl ? <img src={form.imageUrl} alt="Prévia do produto" className="h-28 w-full rounded-xl object-cover" /> : null}{uploadError || upload.error ? <p role="alert" className="text-sm text-red-700">{uploadError || upload.error?.message}</p> : null}</div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.available} onChange={event => setForm({ ...form, available: event.target.checked })} className="h-4 w-4 accent-primary" />Exibir no cardápio</label>
                 <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.featured} onChange={event => setForm({ ...form, featured: event.target.checked })} className="h-4 w-4 accent-primary" />Destacar produto</label>
@@ -179,7 +179,7 @@ export default function CatalogProductAvailability() {
                 </label>
               </div>
             </div>
-            {save.error ? <p className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
+            {save.error ? <p role="alert" className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
             <Button disabled={save.isPending || upload.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{save.isPending ? "Salvando alterações…" : "Salvar alterações"}</Button>
           </form>
         </div>

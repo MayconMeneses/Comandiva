@@ -22,7 +22,7 @@ export default function TeamLoginCard({ title, subtitle, submitLabel = "Entrar" 
     <form onSubmit={submit} className="mt-6 space-y-4">
       <div><Label htmlFor="staff-username">Usuário</Label><Input id="staff-username" required autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} placeholder="Ex.: cozinha" className="mt-2 h-11 rounded-xl bg-[#fffdfa]" /></div>
       <div><Label htmlFor="staff-password">Senha</Label><div className="relative mt-2"><Input id="staff-password" required type={visible ? "text" : "password"} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Sua senha" className="h-11 rounded-xl bg-[#fffdfa] pr-11" /><button type="button" onClick={() => setVisible(value => !value)} className="absolute right-2 top-2 rounded-lg p-1.5 text-muted-foreground hover:bg-[#f1e7da]" aria-label={visible ? "Ocultar senha" : "Mostrar senha"}>{visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div>
-      {login.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{login.error.message}</p> : null}
+      {login.error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{login.error.message}</p> : null}
       <Button disabled={login.isPending} className="h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{login.isPending ? "Entrando…" : submitLabel}</Button>
     </form>
     <p className="mt-6 border-t border-[#e9ddce] pt-5 text-center text-xs text-muted-foreground">Acesso realizado exclusivamente com usuário e senha locais cadastrados pelo administrador.</p>

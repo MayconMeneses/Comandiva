@@ -48,7 +48,7 @@ export default function FaqManager() {
       {query.isLoading ? (
         <div className="grid place-items-center rounded-2xl border border-[#e4d8c8] bg-[#fffdf8] p-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
       ) : query.error ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6"><p className="font-semibold text-red-900">Não foi possível carregar as perguntas.</p><p className="mt-1 text-sm text-red-800">{query.error.message}</p><Button variant="outline" onClick={() => void query.refetch()} className="mt-4 rounded-xl border-red-300 bg-white text-red-800">Tentar novamente</Button></div>
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6"><p className="font-semibold text-red-900">Não foi possível carregar as perguntas.</p><p className="mt-1 text-sm text-red-800">{query.error.message}</p><Button variant="outline" onClick={() => void query.refetch()} className="mt-4 rounded-xl border-red-300 bg-white text-red-800">Tentar novamente</Button></div>
       ) : (
         <div className="space-y-3">
           {items.map(item => (
@@ -81,7 +81,7 @@ export default function FaqManager() {
               <div><Label>Resposta</Label><Textarea required value={form.answer} onChange={event => setForm({ ...form, answer: event.target.value })} className="mt-1.5 min-h-28 rounded-xl bg-white" /></div>
               <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.active} onChange={event => setForm({ ...form, active: event.target.checked })} className="h-4 w-4 accent-primary" />Exibir agora em /faq</label>
             </div>
-            {save.error ? <p className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
+            {save.error ? <p role="alert" className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
             <Button disabled={save.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{save.isPending ? "Salvando…" : "Salvar pergunta"}</Button>
           </form>
         </div>

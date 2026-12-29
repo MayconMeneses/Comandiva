@@ -118,7 +118,7 @@ export default function AddonManager() {
               <div className="grid grid-cols-2 gap-3"><div><Label>Mínimo de escolhas</Label><Input required type="number" min="0" value={groupForm.min} onChange={event => setGroupForm({ ...groupForm, min: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-white" /></div><div><Label>Máximo de escolhas</Label><Input required type="number" min="1" value={groupForm.max} onChange={event => setGroupForm({ ...groupForm, max: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-white" /></div></div>
               <div className="flex gap-5"><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={groupForm.required} onChange={event => setGroupForm({ ...groupForm, required: event.target.checked })} className="h-4 w-4 accent-primary" />Obrigatório</label><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={groupForm.active} onChange={event => setGroupForm({ ...groupForm, active: event.target.checked })} className="h-4 w-4 accent-primary" />Ativo</label></div>
             </div>
-            {saveGroup.error ? <p className="mt-4 text-sm text-red-700">{saveGroup.error.message}</p> : null}
+            {saveGroup.error ? <p role="alert" className="mt-4 text-sm text-red-700">{saveGroup.error.message}</p> : null}
             <Button disabled={saveGroup.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{saveGroup.isPending ? "Salvando…" : "Salvar grupo"}</Button>
           </form>
         </div>
@@ -136,7 +136,7 @@ export default function AddonManager() {
               <div><Label>Valor adicional (R$)</Label><Input required inputMode="decimal" value={optionForm.price} onChange={event => setOptionForm({ ...optionForm, price: event.target.value })} placeholder="0,00" className="mt-1.5 h-11 rounded-xl bg-white" /></div>
               <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={optionForm.available} onChange={event => setOptionForm({ ...optionForm, available: event.target.checked })} className="h-4 w-4 accent-primary" />Disponível</label>
             </div>
-            {saveOption.error ? <p className="mt-4 text-sm text-red-700">{saveOption.error.message}</p> : null}
+            {saveOption.error ? <p role="alert" className="mt-4 text-sm text-red-700">{saveOption.error.message}</p> : null}
             <Button disabled={saveOption.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{saveOption.isPending ? "Salvando…" : "Salvar opção"}</Button>
           </form>
         </div>

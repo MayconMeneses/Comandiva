@@ -19,7 +19,7 @@ export default function StatusDonutChart({ byStatus, labels }: { byStatus: Array
         return <circle key={item.status} cx={80} cy={80} r={RADIUS} fill="none" stroke={STATUS_COLOR[item.status] ?? "#a8a29e"} strokeWidth={20} strokeDasharray={`${length} ${CIRCUMFERENCE - length}`} strokeDashoffset={offset} transform="rotate(-90 80 80)"><title>{`${labels[item.status] ?? item.status}: ${item.count} (${Math.round((Number(item.count) / total) * 100)}%)`}</title></circle>;
       })}
       <text x={80} y={77} textAnchor="middle" fontSize={26} fontWeight="bold" fill="#241b16">{total}</text>
-      <text x={80} y={95} textAnchor="middle" fontSize={11} fill="#8a7a68">pedidos</text>
+      <text x={80} y={95} textAnchor="middle" fontSize={11} fill="#736452">pedidos</text>
     </svg>
     <div className="min-w-[180px] flex-1 space-y-2.5">
       {segments.length ? segments.map(item => <div key={item.status} className="flex items-center justify-between gap-3 text-sm"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[item.status] ?? "#a8a29e" }} />{labels[item.status] ?? item.status}</span><span className="font-semibold">{item.count} · {total ? Math.round((Number(item.count) / total) * 100) : 0}%</span></div>) : <p className="text-sm text-muted-foreground">Ainda não há pedidos no período selecionado.</p>}

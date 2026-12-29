@@ -167,7 +167,7 @@ export default function PromotionManager() {
         <select value={form.objective} onChange={event => setForm({ ...form, objective: event.target.value as PromotionObjective | "" })} className="h-10 w-full rounded-xl border bg-card px-3 text-sm"><option value="">Objetivo (opcional)</option>{Object.entries(OBJECTIVE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.active} onChange={event => setForm({ ...form, active: event.target.checked })} className="h-4 w-4 accent-primary" />Exibir agora no cardápio</label>
       </div>
-      {save.error ? <p className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
+      {save.error ? <p role="alert" className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
       <Button disabled={save.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{save.isPending ? "Salvando…" : "Salvar promoção"}</Button>
     </form></DialogContent></Dialog>
   </section>;
