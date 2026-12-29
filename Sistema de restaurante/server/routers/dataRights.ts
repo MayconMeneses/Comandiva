@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { customers } from "../../drizzle/schema";
-import { anonymizeCustomer, createPhoneVerificationCode, getCustomerByPhone, getDb, getOrdersSummaryByPhone, verifyPhoneVerificationCode } from "../db";
+import { anonymizeCustomer, createPhoneVerificationCode, erasePhoneData, getCustomerByPhone, getDb, getOrdersSummaryByPhone, verifyPhoneVerificationCode } from "../db";
 import { createDataRightsToken, verifyDataRightsToken } from "../_core/dataRightsToken";
 import { checkDistinctRateLimit, checkRateLimit } from "../_core/rateLimit";
 import { sendSms } from "../_core/sms";
@@ -73,6 +73,7 @@ export const dataRightsRouter = router({
     if (!(await verifyDataRightsToken(input.token, input.phone))) throw new TRPCError({ code: "FORBIDDEN", message: "Sessão de verificação expirada. Peça um novo código." });
     const customer = await getCustomerByPhone(input.phone);
     if (customer) await anonymizeCustomer(customer.id);
+    else await erasePhoneData(input.phone);
     return { success: true };
   }),
 });

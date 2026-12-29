@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getCustomerByPhone: vi.fn(),
   getOrdersSummaryByPhone: vi.fn(),
   anonymizeCustomer: vi.fn(),
+  erasePhoneData: vi.fn(),
   getDb: vi.fn(),
   sendSms: vi.fn(),
   createDataRightsToken: vi.fn(),
@@ -92,12 +93,13 @@ describe("dataRights — autoatendimento LGPD", () => {
     expect(mocks.anonymizeCustomer).toHaveBeenCalledWith(42);
   });
 
-  it("deleteMyData com token válido mas telefone sem cadastro não erra (nada pra apagar)", async () => {
+  it("deleteMyData com token válido mas telefone sem cadastro apaga o que houver só pelo telefone", async () => {
     mocks.verifyDataRightsToken.mockResolvedValue(true);
     mocks.getCustomerByPhone.mockResolvedValue(undefined);
     const caller = appRouter.createCaller(publicContext);
     await expect(caller.dataRights.deleteMyData({ phone: PHONE, token: "token-valido" })).resolves.toEqual({ success: true });
     expect(mocks.anonymizeCustomer).not.toHaveBeenCalled();
+    expect(mocks.erasePhoneData).toHaveBeenCalledWith(PHONE);
   });
 
   const fromIp = (n: number) => appRouter.createCaller({ user: null, supportSession: null, req: { ip: `198.51.100.${n}` }, res: {} } as unknown as TrpcContext);
