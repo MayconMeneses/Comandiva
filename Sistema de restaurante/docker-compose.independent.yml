@@ -82,7 +82,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: mysql://${MYSQL_USER:-pubx}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-pubx}
+      # O MySQL 8.4 só troca a chave da senha com esta opção ligada (sem TLS); sem ela o
+      # app não reconecta depois que o banco reinicia. A conexão fica na rede do Docker.
+      DATABASE_URL: mysql://${MYSQL_USER:-pubx}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-pubx}?allowPublicKeyRetrieval=true
       S3_ENDPOINT: http://storage:9000
     ports:
       # Só 127.0.0.1: quem fala com o app é o Caddy (mesma máquina). Porta aberta

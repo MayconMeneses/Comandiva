@@ -24,3 +24,12 @@ describe("infra/entrypoint.sh", () => {
     expect(entrypoint).toMatch(/^node_modules\/\.bin\/tsx scripts\/seed\.ts$/m);
   });
 });
+
+// Sem TLS, o MySQL 8.4 só aceita a primeira conexão após um reinício com esta opção.
+describe("endereço do banco", () => {
+  it.each(["docker-compose.independent.yml", "config/env.example", "iniciar.sh"])("%s permite reconectar depois que o banco reinicia", file => {
+    const urls = readFileSync(file, "utf8").match(/mysql:\/\/\S+/g) ?? [];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) expect(url).toContain("?allowPublicKeyRetrieval=true");
+  });
+});

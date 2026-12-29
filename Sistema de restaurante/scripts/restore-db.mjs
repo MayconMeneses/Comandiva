@@ -67,7 +67,7 @@ async function assertCompleteDump(file) {
 }
 
 async function recreateDatabase() {
-  const connection = await mysql.createConnection({ host: parsed.hostname, port: Number(parsed.port ?? "3306"), user: username, password });
+  const connection = await mysql.createConnection({ host: parsed.hostname, port: Number(parsed.port ?? "3306"), user: username, password, allowPublicKeyRetrieval: new URLSearchParams(parsed.query ?? "").get("allowPublicKeyRetrieval") === "true" });
   try {
     const [rows] = await connection.query("SELECT DEFAULT_CHARACTER_SET_NAME AS charset, DEFAULT_COLLATION_NAME AS collation FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", [database]);
     const { charset, collation } = rows[0] ?? { charset: "utf8mb4", collation: "utf8mb4_unicode_ci" };

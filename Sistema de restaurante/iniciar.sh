@@ -51,7 +51,7 @@ if [ ! -f "$ENV_FILE" ]; then
   sed -i.bak \
     -e "s#^JWT_SECRET=.*#JWT_SECRET=${JWT_SECRET_VALUE}#" \
     -e "s#^DATA_ENCRYPTION_KEY=.*#DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY_VALUE}#" \
-    -e "s#^DATABASE_URL=.*#DATABASE_URL=mysql://pubx:${MYSQL_PASSWORD_VALUE}@localhost:3306/pubx#" \
+    -e "s#^DATABASE_URL=.*#DATABASE_URL=mysql://pubx:${MYSQL_PASSWORD_VALUE}@localhost:3306/pubx?allowPublicKeyRetrieval=true#" \
     -e "s#^BOOTSTRAP_ADMIN_PASSWORD=.*#BOOTSTRAP_ADMIN_PASSWORD=${ADMIN_PASSWORD_VALUE}#" \
     -e "s#^S3_ACCESS_KEY_ID=.*#S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_VALUE}#" \
     -e "s#^S3_SECRET_ACCESS_KEY=.*#S3_SECRET_ACCESS_KEY=${S3_SECRET_KEY_VALUE}#" \
