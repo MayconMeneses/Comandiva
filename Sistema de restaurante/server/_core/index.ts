@@ -5,6 +5,7 @@ import net from "net";
 import { sql } from "drizzle-orm";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
+import { TRPC_MAX_BATCH_SIZE } from "./trpcLimits";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { sendOwnerAlert } from "./alerts";
@@ -195,6 +196,7 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      maxBatchSize: TRPC_MAX_BATCH_SIZE,
     })
   );
   // development mode uses Vite, production mode uses static files

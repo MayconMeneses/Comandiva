@@ -4,7 +4,7 @@ import { createServiceRequest, findOpenSessionForTable, getDb, getOrCreateWalkIn
 import { checkDistinctRateLimit, checkRateLimit } from "../_core/rateLimit";
 import { getLicenseSnapshot } from "../_core/license";
 import { featureProcedure, publicProcedure, router } from "../_core/trpc";
-import { insertPricedOrder, priceOrder } from "./order";
+import { insertPricedOrder, orderItemsSchema, priceOrder } from "./order";
 import { orders } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { lockTableRow } from "../db/tableSessions";
@@ -14,13 +14,13 @@ import { saveCustomerProfile } from "../db/customers";
 export const roundItemSchema = z.object({
   productId: z.number().int().positive(),
   quantity: z.number().int().min(1).max(20),
-  addonOptionIds: z.array(z.number().int().positive()).default([]),
+  addonOptionIds: z.array(z.number().int().positive()).max(30, "Adicionais demais em um item.").default([]),
   note: safeText(z.string().max(500)).optional(),
 });
 
 const addRoundSchema = z.object({
   token: z.string().min(6).max(24),
-  items: z.array(roundItemSchema).min(1, "Adicione pelo menos um item ao pedido."),
+  items: orderItemsSchema(roundItemSchema),
   customerNote: safeText(z.string().max(500)).optional(),
   customer: z.object({ name: safeText(z.string().min(2).max(160)), phone: phoneSchema }).optional(),
   // Chave de idempotência gerada pelo cliente — mesmo raciocínio de

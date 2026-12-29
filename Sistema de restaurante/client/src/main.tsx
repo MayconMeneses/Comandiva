@@ -6,6 +6,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { httpBatchLink } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
+import { TRPC_MAX_BATCH_SIZE } from "../../server/_core/trpcLimits";
 import App from "./App";
 import { API_URL } from "./const";
 import "./index.css";
@@ -25,6 +26,7 @@ const trpcClient = trpc.createClient({
     httpBatchLink({
       url: API_URL,
       transformer: superjson,
+      maxItems: TRPC_MAX_BATCH_SIZE,
       fetch(input, init) {
         return globalThis.fetch(input, {
           ...(init ?? {}),

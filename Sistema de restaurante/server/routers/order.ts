@@ -29,12 +29,15 @@ import { addressSchema, phoneSchema, safeText } from "./customer";
 const itemSchema = z.object({
   productId: z.number().int().positive(),
   quantity: z.number().int().min(1).max(20),
-  addonOptionIds: z.array(z.number().int().positive()).default([]),
+  addonOptionIds: z.array(z.number().int().positive()).max(30, "Adicionais demais em um item.").default([]),
   note: safeText(z.string().max(500)).optional(),
 });
 
+// Teto por pedido: cada linha vira consultas e gravações no banco.
+export const orderItemsSchema = <T extends z.ZodTypeAny>(item: T) => z.array(item).min(1, "Adicione pelo menos um item ao pedido.").max(50, "Um pedido aceita no máximo 50 itens diferentes.");
+
 const checkoutSchema = z.object({
-  items: z.array(itemSchema).min(1, "Adicione pelo menos um item ao pedido."),
+  items: orderItemsSchema(itemSchema),
   fulfillmentType: z.enum(["DELIVERY", "PICKUP"]),
   paymentMethod: z.enum(["PIX", "CASH", "CARD_ON_DELIVERY", "CARD_ONLINE"]),
   customer: z.object({
@@ -341,7 +344,10 @@ async function assertPaymentMethodAvailable(method: "PIX" | "CASH" | "CARD_ON_DE
 }
 
 export const orderRouter = router({
-  preview: publicProcedure.input(z.object({ items: z.array(itemSchema).min(1), fulfillmentType: z.enum(["DELIVERY", "PICKUP"]), deliveryRouteId: z.number().int().positive().optional() })).query(async ({ input }) => {
+  preview: publicProcedure.input(z.object({ items: orderItemsSchema(itemSchema), fulfillmentType: z.enum(["DELIVERY", "PICKUP"]), deliveryRouteId: z.number().int().positive().optional() })).query(async ({ input, ctx }) => {
+    // Recalcula a cada mudança na sacola e vários clientes dividem o IP do wifi: limite alto.
+    const limit = checkRateLimit(`order-preview:${ctx.req.ip}`, { maxAttempts: 600 });
+    if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas consultas de preço. Aguarde alguns minutos." });
     const priced = await priceOrder(input);
     return {
       ...priced,
