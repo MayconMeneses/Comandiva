@@ -162,7 +162,8 @@ export default function PromotionManager() {
           </div>;
         })}
         <div><Label htmlFor={uid + "-preco"}>Preço promocional (R$, opcional)</Label><Input id={uid + "-preco"} value={form.promoPriceCents} onChange={event => setForm({ ...form, promoPriceCents: event.target.value })} inputMode="decimal" placeholder="Ex.: 29,90" className="mt-1.5 h-10 rounded-xl" />{discountPct !== null && <p className="mt-1 text-xs font-semibold text-emerald-700">-{discountPct}% em relação ao preço normal ({money(normalTotalCents)})</p>}</div>
-        <Input value={form.validDays} onChange={event => setForm({ ...form, validDays: event.target.value })} placeholder="Validade, ex.: Ter–Qui" className="h-10 rounded-xl" />
+        <Input value={form.validDays} onChange={event => setForm({ ...form, validDays: event.target.value })} placeholder="Validade, ex.: Ter–Qui" aria-describedby={uid + "-validade-aviso"} className="h-10 rounded-xl" />
+        <p id={uid + "-validade-aviso"} className="-mt-2 text-xs text-muted-foreground">A validade é só informativa: não limita o desconto. Para parar de dar o desconto, desmarque “Exibir agora no cardápio” ou apague a promoção.</p>
         <select value={form.objective} onChange={event => setForm({ ...form, objective: event.target.value as PromotionObjective | "" })} className="h-10 w-full rounded-xl border bg-card px-3 text-sm"><option value="">Objetivo (opcional)</option>{Object.entries(OBJECTIVE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.active} onChange={event => setForm({ ...form, active: event.target.checked })} className="h-4 w-4 accent-primary" />Exibir agora no cardápio</label>
       </div>
