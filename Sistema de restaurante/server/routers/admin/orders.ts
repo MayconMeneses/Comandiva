@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { orderChangeLogs, orderStatusHistory, orders, payments, printJobs } from "../../../drizzle/schema";
-import { ALLOWED_STATUS_TRANSITIONS, STATUS_LABELS, endOfDayInRestaurantTimezone, startOfDayInRestaurantTimezone } from "../../../shared/orderDomain";
+import { ALLOWED_STATUS_TRANSITIONS, CANCEL_REASON_REQUIRED_FROM, MIN_CANCEL_REASON_LENGTH, STATUS_LABELS, endOfDayInRestaurantTimezone, startOfDayInRestaurantTimezone } from "../../../shared/orderDomain";
 import { getAdminOrders, getDashboardMetrics, getDb, getOrderWithDetails, getRevenueTrend, getStoreSettings } from "../../db";
 import { adminProcedure, assertFeatureAvailable, restaurantProcedure, restaurantProcedureFor, router } from "../../_core/trpc";
 import { getOrderHistoryFloor, isOrderHistoryLimitedByPlan, STAFF_ORDER_WINDOW_MS } from "../../_core/orderHistoryWindow";
@@ -229,6 +229,9 @@ export const adminOrdersRouter = router({
       }
       if (!ALLOWED_STATUS_TRANSITIONS[row.status].includes(input.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Não é possível alterar de “${STATUS_LABELS[row.status]}” para “${STATUS_LABELS[input.status]}”.` });
+      }
+      if (input.status === "CANCELLED" && CANCEL_REASON_REQUIRED_FROM.includes(row.status) && (input.note?.trim().length ?? 0) < MIN_CANCEL_REASON_LENGTH) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o motivo do cancelamento." });
       }
       // Pra delivery/retirada em dinheiro, cartão na entrega ou Pix pela chave, "concluído"
       // e "pago" coincidem (recebe = paga na hora). Cobrança online não: concluir

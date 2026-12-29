@@ -1,3 +1,4 @@
+import { CANCEL_REASON_REQUIRED_FROM, MIN_CANCEL_REASON_LENGTH, type OrderStatusValue } from "@shared/orderDomain";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getDeviceId } from "@/lib/deviceId";
@@ -33,8 +34,18 @@ export function OrderActions({ order }: { order: { id: number; status: string; f
     : { status: "READY_FOR_PICKUP" as const, label: "Pronto para retirada" }
     : order.status === "READY_FOR_PICKUP" && order.fulfillmentType === "DINE_IN" ? { status: "COMPLETED" as const, label: "Marcar como servido" }
     : nextAction[order.status];
-  const canCancel = ["PENDING", "ACCEPTED", "PREPARING"].includes(order.status);
-  return <div className="flex items-center justify-end gap-2"><button type="button" onClick={() => window.open(`/admin/comprovante/${order.id}`, "_blank", "noopener,noreferrer")} className="rounded-lg border border-border p-1.5 text-muted-foreground hover:border-primary hover:text-primary" aria-label="Abrir comprovante para impressão"><Printer className="h-3.5 w-3.5" /></button>{canCancel && <button type="button" disabled={update.isPending} onClick={() => update.mutate({ orderId: order.id, status: "CANCELLED", note: "Cancelado pelo restaurante", expectedStatus: order.status as "PENDING" | "ACCEPTED" | "PREPARING", deviceId: getDeviceId() })} className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50">Cancelar</button>}{action ? <Button size="sm" disabled={update.isPending} onClick={() => update.mutate({ orderId: order.id, status: action.status, expectedStatus: order.status as "PENDING" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "READY_FOR_PICKUP", deviceId: getDeviceId() }, acceptReceipt(order.id, action.status))} className="h-8 rounded-lg bg-primary text-xs hover:bg-primary-hover">{isRetryingOffline(update) ? "Tentando de novo…" : update.isPending ? "Atualizando…" : action.label}<ChevronRight className="ml-1 h-3.5 w-3.5" /></Button> : <span className="text-xs text-muted-foreground">Sem novas ações</span>}</div>;
+  const canCancel = ["PENDING", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP"].includes(order.status);
+  const cancel = () => {
+    let note = "Cancelado pelo restaurante";
+    if (CANCEL_REASON_REQUIRED_FROM.includes(order.status as OrderStatusValue)) {
+      const reason = window.prompt("Motivo do cancelamento (obrigatório):")?.trim();
+      if (reason === undefined) return;
+      if (reason.length < MIN_CANCEL_REASON_LENGTH) { toast.error("Informe o motivo para cancelar este pedido."); return; }
+      note = reason.slice(0, 500);
+    }
+    update.mutate({ orderId: order.id, status: "CANCELLED", note, expectedStatus: order.status as "PENDING" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "READY_FOR_PICKUP", deviceId: getDeviceId() });
+  };
+  return <div className="flex items-center justify-end gap-2"><button type="button" onClick={() => window.open(`/admin/comprovante/${order.id}`, "_blank", "noopener,noreferrer")} className="rounded-lg border border-border p-1.5 text-muted-foreground hover:border-primary hover:text-primary" aria-label="Abrir comprovante para impressão"><Printer className="h-3.5 w-3.5" /></button>{canCancel && <button type="button" disabled={update.isPending} onClick={cancel} className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50">Cancelar</button>}{action ? <Button size="sm" disabled={update.isPending} onClick={() => update.mutate({ orderId: order.id, status: action.status, expectedStatus: order.status as "PENDING" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "READY_FOR_PICKUP", deviceId: getDeviceId() }, acceptReceipt(order.id, action.status))} className="h-8 rounded-lg bg-primary text-xs hover:bg-primary-hover">{isRetryingOffline(update) ? "Tentando de novo…" : update.isPending ? "Atualizando…" : action.label}<ChevronRight className="ml-1 h-3.5 w-3.5" /></Button> : <span className="text-xs text-muted-foreground">Sem novas ações</span>}</div>;
 }
 
 export default function OrdersTable({ compact = false }: { compact?: boolean }) {
