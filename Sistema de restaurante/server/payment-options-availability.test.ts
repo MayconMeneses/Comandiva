@@ -137,7 +137,7 @@ describe("order.track mostra a chave Pix só para pedido em Pix ainda pendente",
     mocks.getStoreSettings.mockResolvedValue({ pixKey: "dono@exemplo.com", pixQrCodeUrl: null });
     for (const codes of [undefined, ["CD-OUTRO99"]]) {
       const [order] = await caller().order.track({ phone: "85999991234", codes });
-      expect(order).toEqual({ full: false, id: 1, status: "PENDING", fulfillmentType: "DELIVERY", createdAt: 1, history: [{ id: 1, status: "PENDING", createdAt: 1 }] });
+      expect(order).toEqual({ full: false, id: 1, status: "PENDING", fulfillmentType: "DELIVERY", createdAt: 1, history: [{ id: 1, status: "PENDING", createdAt: 1 }], items: [], totalCents: 0 });
     }
     expect(mocks.getStoreSettings).not.toHaveBeenCalled();
   });

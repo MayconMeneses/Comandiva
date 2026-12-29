@@ -481,7 +481,9 @@ export const orderRouter = router({
           createdAt: entry.createdAt,
         })),
       };
-      if (!codes.has(order.publicCode)) return { ...summary, full: false as const };
+      // `items` vazio e total zero são só para o app antigo (ainda aberto ou em
+      // cache) não quebrar; a tela atual olha `full` e não mostra valores.
+      if (!codes.has(order.publicCode)) return { ...summary, full: false as const, items: [], totalCents: 0 };
       // Só entrega o Pix pra tela enquanto ele ainda faz sentido pro cliente
       // pagar — pagamento já resolvido (de um jeito ou de outro) ou cobrança
       // vencida não deve mais mostrar um QR/copia-e-cola morto.
