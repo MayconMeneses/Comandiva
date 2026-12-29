@@ -287,7 +287,7 @@ export function resumeOrCreateOperationId(context: PendingContext): string {
 export function findPendingCheckoutOperationId(order: Omit<RouterInputs["order"]["create"], "operationId">): string | null {
   // A ordem das chaves muda conforme o endereço foi digitado ou veio do aparelho.
   const sortKeys = (_key: string, value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
-  const signature = (value: typeof order) => JSON.stringify([value.items, value.fulfillmentType, value.paymentMethod, value.customer, value.address ?? null], sortKeys);
+  const signature = (value: typeof order) => JSON.stringify([value.items, value.fulfillmentType, value.paymentMethod, value.customer, value.address ?? null, value.customerNote ?? null, value.changeForCents ?? null, value.deliveryRouteId ?? null], sortKeys);
   const sameOrder = (other: typeof order) => signature(other) === signature(order);
   for (const entry of readValidPendingOrders()) {
     if (entry.type === "order.create" && entry.screen === "checkout" && sameOrder(entry.payload) && typeof entry.payload.operationId === "string") return entry.payload.operationId;

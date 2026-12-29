@@ -71,6 +71,10 @@ describe("PendingOrderBanner", () => {
   it("o checkout reaproveita o id só quando é o mesmo pedido", () => {
     const { operationId, ...order } = payload;
     expect(findPendingCheckoutOperationId(order)).toBe(operationId);
+    // Observação, troco ou área de entrega diferentes são outro pedido.
+    for (const change of [{ customerNote: "sem cebola" }, { changeForCents: 5000 }, { deliveryRouteId: 2 }]) {
+      expect(findPendingCheckoutOperationId({ ...order, ...change })).toBeNull();
+    }
     expect(findPendingCheckoutOperationId({ ...order, items: [{ productId: 2, quantity: 1, addonOptionIds: [] }] })).toBeNull();
   });
 });
