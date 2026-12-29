@@ -28,6 +28,9 @@ COPY --chown=node:node --from=build /app/server ./server
 COPY --chown=node:node --from=build /app/tsconfig.json ./tsconfig.json
 COPY --chown=node:node infra/entrypoint.sh ./infra/entrypoint.sh
 RUN chmod +x ./infra/entrypoint.sh
+# O volume de backups é montado aqui. Um volume novo herda o dono da pasta da
+# imagem; sem ela o Docker cria o volume como root e o backup não consegue gravar.
+RUN mkdir -p /app/backups && chown node:node /app/backups
 # Não rodar como root dentro do container — node:22-slim já traz o usuário
 # "node" (uid 1000) pronto pra isso. Dono já vem certo de cada COPY acima
 # (--chown) em vez de um `chown -R /app` no final: nesta máquina esse passo

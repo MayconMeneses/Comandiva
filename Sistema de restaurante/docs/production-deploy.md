@@ -240,6 +240,15 @@ docker compose -f docker-compose.independent.yml exec app node scripts/backup-db
 docker compose -f docker-compose.independent.yml cp app:/app/backups ./backups
 ```
 
+**Volume criado por uma versão anterior** (só precisa uma vez): se o backup falhar com
+`EACCES: permission denied`, o volume de backups ainda pertence ao `root`. Atualize a imagem e
+corrija o dono:
+
+```bash
+docker compose -f docker-compose.independent.yml up -d --build
+docker compose -f docker-compose.independent.yml run --rm --no-deps --user root --entrypoint chown app -R node:node /app/backups
+```
+
 Para automatizar, adicione um cron na própria VPS (fora do container, rodando via `docker
 compose exec`):
 
