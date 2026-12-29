@@ -44,7 +44,9 @@ echo "[entrypoint] Aplicando migrations..."
 node_modules/.bin/drizzle-kit migrate
 
 echo "[entrypoint] Rodando seed (idempotente, seguro em qualquer reinício)..."
-node_modules/.bin/tsx scripts/seed.ts || echo "[entrypoint] Seed retornou aviso; continuando (ele já verifica dados existentes)."
+# Sem "|| echo": com "set -e", seed que falha interrompe o boot (antes o servidor
+# subia sem administrador, e a falha passava despercebida).
+node_modules/.bin/tsx scripts/seed.ts
 
 echo "[entrypoint] Iniciando o servidor..."
 exec node dist/index.js

@@ -216,6 +216,12 @@ Já foi criado automaticamente na Etapa 4 pelo seed, usando `BOOTSTRAP_ADMIN_USE
 `BOOTSTRAP_ADMIN_PASSWORD` do `.env`. Se quiser confirmar ou criar acessos adicionais depois,
 use o próprio painel (`/admin` → Equipe/Acessos) já logado como esse administrador principal.
 
+Em produção, o app **não sobe** numa instalação sem administrador se `BOOTSTRAP_ADMIN_PASSWORD`
+ainda for a senha de exemplo do `env.example`, nem em qualquer instalação se o seed falhar
+(veja o motivo em `docker compose ... logs app`). O seed só cria o administrador inicial quando
+não existe nenhum. A conta de `BOOTSTRAP_ADMIN_USERNAME` é marcada como principal
+(`PRIMARY_ADMIN_OPEN_ID`); numa instalação antiga, essa pessoa precisa entrar de novo uma vez.
+
 ## Etapa 11 — Testar o menu público
 
 Acesse `https://seudominio.com.br` e confirme: categorias aparecem, imagens carregam (via

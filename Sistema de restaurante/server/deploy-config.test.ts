@@ -11,3 +11,11 @@ describe("infra/Dockerfile", () => {
     expect(created).toBeLessThan(dockerfile.indexOf("\nUSER node"));
   });
 });
+
+describe("infra/entrypoint.sh", () => {
+  it("não sobe o servidor quando o seed falha", () => {
+    const entrypoint = readFileSync("infra/entrypoint.sh", "utf8");
+    expect(entrypoint).toMatch(/^set -e$/m);
+    expect(entrypoint).toMatch(/^node_modules\/\.bin\/tsx scripts\/seed\.ts$/m);
+  });
+});

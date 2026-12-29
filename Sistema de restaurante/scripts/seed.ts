@@ -1,5 +1,6 @@
-import { addonGroups, addonOptions, categories, products, restaurantSettings } from "../drizzle/schema";
-import { createRestaurantAccessAccount, getDb, listRestaurantAccessAccounts } from "../server/db";
+import { eq } from "drizzle-orm";
+import { addonGroups, addonOptions, categories, products, restaurantSettings, users } from "../drizzle/schema";
+import { createRestaurantAccessAccount, getDb, getUserByOpenId, listRestaurantAccessAccounts } from "../server/db";
 import { ENV } from "../server/_core/env";
 
 const now = Date.now();
@@ -67,9 +68,52 @@ async function createAddonOptions(groupId: number, options: Array<{ name: string
   }
 }
 
+// Senha que vem escrita em config/env.example: quem lê o repositório a conhece.
+const EXAMPLE_ADMIN_PASSWORD = "troque-por-uma-senha-forte";
+
+// Roda em todo boot, separado do cardápio: se um seed anterior gravou as
+// configurações e parou antes do administrador, ele é criado agora.
+async function ensureAdmin() {
+  const bootstrapName = ENV.bootstrapAdminName.trim();
+  const bootstrapUsername = ENV.bootstrapAdminUsername.trim().toLowerCase();
+  const bootstrapPassword = ENV.bootstrapAdminPassword;
+  if (!bootstrapName || !bootstrapUsername || !bootstrapPassword) {
+    console.warn("BOOTSTRAP_ADMIN_* incompleto: nenhum administrador inicial será criado.");
+    return;
+  }
+  const accounts = await listRestaurantAccessAccounts();
+  // Só cria quando não há administrador nenhum: não recria uma conta removida de propósito.
+  if (!accounts.some(account => account.role === "admin")) {
+    if (accounts.some(account => account.username === bootstrapUsername)) {
+      console.warn(`Não há administrador, e o usuário "${bootstrapUsername}" já é de outra conta. Troque BOOTSTRAP_ADMIN_USERNAME no .env.`);
+      return;
+    }
+    if (ENV.isProduction && bootstrapPassword.trim() === EXAMPLE_ADMIN_PASSWORD) {
+      throw new Error("BOOTSTRAP_ADMIN_PASSWORD ainda é a senha de exemplo do env.example. Defina uma senha própria no .env e suba de novo.");
+    }
+    await createRestaurantAccessAccount({ name: bootstrapName, username: bootstrapUsername, password: bootstrapPassword, role: "admin" });
+    console.info(`Administrador local inicial criado: ${bootstrapUsername}`);
+  }
+  await linkPrimaryAdmin(bootstrapUsername);
+}
+
+// A proteção da conta principal (server/db/users.ts) a reconhece pelo openId de
+// PRIMARY_ADMIN_OPEN_ID. Contas nascem com openId aleatório, então o
+// administrador inicial precisa receber esse valor, inclusive em instalação antiga.
+async function linkPrimaryAdmin(bootstrapUsername: string) {
+  const openId = ENV.primaryAdminOpenId;
+  if (!openId || openId.length > 64 || (await getUserByOpenId(openId))) return;
+  const account = (await listRestaurantAccessAccounts()).find(item => item.username === bootstrapUsername && item.role === "admin");
+  const db = await getDb();
+  if (!account || !db) return;
+  await db.update(users).set({ openId }).where(eq(users.id, account.userId));
+  console.info(`Conta "${bootstrapUsername}" marcada como administrador principal (se estava logada, entre de novo).`);
+}
+
 async function seed() {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
+  await ensureAdmin();
   const [existing] = await db.select().from(restaurantSettings).limit(1);
   if (existing) {
     console.info("Seed já aplicado; nenhum dado foi alterado.");
@@ -120,18 +164,6 @@ async function seed() {
     { name: "Bem passada", priceCents: 0 },
   ]);
 
-  const bootstrapName = ENV.bootstrapAdminName.trim();
-  const bootstrapUsername = ENV.bootstrapAdminUsername.trim().toLowerCase();
-  const bootstrapPassword = ENV.bootstrapAdminPassword;
-  if (bootstrapName && bootstrapUsername && bootstrapPassword) {
-    const existing = await listRestaurantAccessAccounts();
-    if (!existing.some(account => account.username === bootstrapUsername)) {
-      await createRestaurantAccessAccount({ name: bootstrapName, username: bootstrapUsername, password: bootstrapPassword, role: "admin" });
-      console.info(`Administrador local inicial criado: ${bootstrapUsername}`);
-    } else {
-      console.info(`Administrador local já existe: ${bootstrapUsername}`);
-    }
-  }
   console.info("Seed do cardápio concluído.");
 }
 
