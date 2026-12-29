@@ -25,6 +25,11 @@ export async function getDb() {
   return _db;
 }
 
+/** Fecha o pool no desligamento, depois que o servidor parou de atender. */
+export async function closeDb() {
+  await _db?.$client.promise().end();
+}
+
 /**
  * Cache simples em memória com TTL, para leituras públicas de alto tráfego
  * (cardápio, promoções, eventos) que raramente mudam. Compartilha a mesma

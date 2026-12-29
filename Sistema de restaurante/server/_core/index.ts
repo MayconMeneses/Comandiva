@@ -12,6 +12,8 @@ import { registerMercadoPagoWebhook } from "../payments/webhooks/mercadopago";
 import { registerLicenseRefreshWebhook } from "./licenseRefreshWebhook";
 import { ENV } from "./env";
 import { createReadinessHandler } from "./readiness";
+import { createShutdownHandler } from "./shutdown";
+import { closeDb } from "../db/client";
 import { ensureStorageReady } from "../storage";
 import { configureTrustProxy } from "./trustProxy";
 import { registerBodyParsers } from "./bodyLimits";
@@ -198,6 +200,10 @@ async function startServer() {
   if (port !== preferredPort) {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
+
+  const shutdown = createShutdownHandler(server, closeDb);
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
