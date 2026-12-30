@@ -80,7 +80,7 @@ function TableLanding({ token, onOrder }: { token: string; onOrder: () => void }
     <TableHeader logoUrl={settings.data?.logoUrl} table={resolve.data.table} />
     <main className="sf-step">
       <button type="button" className="sf-main sf-enter" onClick={onOrder}><UtensilsCrossed /><span>Ver cardápio e pedir</span><ChevronRight /></button>
-      <div className="sf-help"><button type="button" disabled={waiter.disabled} onClick={waiter.call}><BellRing />{waiter.label}</button><button type="button" disabled={bill.disabled} onClick={bill.request}><ReceiptText /><span>{bill.label}{!resolve.data.session && <small>depois do primeiro pedido</small>}</span></button></div>
+      <div className="sf-help"><button type="button" disabled={waiter.disabled} onClick={waiter.call}><BellRing />{waiter.label}</button><button type="button" disabled={bill.disabled} onClick={bill.request}><ReceiptText /><span>{bill.label}{!resolve.data.session && <small>depois de pedir</small>}</span></button></div>
     </main>
   </div></Screen>;
 }
@@ -167,7 +167,7 @@ function TableSessionContent({ token, onBack }: { token: string; onBack: () => v
       <CartLines onEdit={edit} />
       {isRetryingOffline(addRound) ? <OfflineRetryNotice stale={addRoundStale} className="sf-alert" /> : <MutationErrorNotice error={addRound.error} className="sf-alert" />}
     </Sheet>}
-    {sheet?.kind === "bill" && <BillSheet rounds={orders} pending={pendingRound && <PendingRoundCard pending={pendingRound} />} totalCents={totalCents} balanceDueCents={balanceDueCents} billLabel={bill.label} billDisabled={bill.disabled} onRequestBill={bill.request} onClose={closeSheet} />}
+    {sheet?.kind === "bill" && <BillSheet rounds={orders} pending={pendingRound && <div className="sf-pending"><PendingRoundCard pending={pendingRound} /></div>} totalCents={totalCents} balanceDueCents={balanceDueCents} billLabel={bill.label} billDisabled={bill.disabled} onRequestBill={bill.request} onClose={closeSheet} />}
     {sheet?.kind === "help" && <TableHelpSheet waiterLabel={waiter.label} waiterDisabled={waiter.disabled} onCallWaiter={waiter.call} onClose={closeSheet} />}
   </Screen>;
 }

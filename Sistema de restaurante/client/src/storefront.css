@@ -259,3 +259,8 @@ html[data-sf-light]::view-transition-old(root),html[data-sf-light]::view-transit
 .sf-round[data-status=CANCELLED] b{color:inherit}
 .sf-round p{grid-column:1/-1;color:var(--suave)}
 .sf-help small{display:block;font-weight:400;font-size:14px;margin-top:2px}
+.sf-enter+.sf-help>*{align-content:start;padding-top:26px;padding-bottom:16px}
+.sf-pending{padding-top:14px}
+.sf-pending>div{background:#ffe9a8;border-color:#8a5a00}
+.sf-pending>div *{color:#2b1d00;font-size:15px}
+.sf-alert button{min-height:48px;padding:0 16px;font-size:15px;border-color:currentColor;background:transparent;color:inherit}
