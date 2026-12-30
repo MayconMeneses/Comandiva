@@ -1,10 +1,14 @@
 import { eq } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { orderChangeLogs, orders, payments } from "../drizzle/schema";
 import { getDb } from "./db/client";
+import { markOrderPaymentFailedByPublicCode, markOrderPaymentPaidByPublicCode } from "./db/orders";
 import { getOperationalOrders } from "./db/operationalOrders";
 import { adminOrdersRouter } from "./routers/admin/orders";
 import type { TrpcContext } from "./_core/context";
+
+const { sendOwnerAlert } = vi.hoisted(() => ({ sendOwnerAlert: vi.fn() }));
+vi.mock("./_core/alerts", async importOriginal => ({ ...(await importOriginal<typeof import("./_core/alerts")>()), sendOwnerAlert }));
 
 /** Pagamento pendente ou vencido recebido por fora ganha baixa manual (MySQL real). */
 describe.skipIf(!process.env.DATABASE_URL)("registrar pagamento recebido", () => {
@@ -49,6 +53,17 @@ describe.skipIf(!process.env.DATABASE_URL)("registrar pagamento recebido", () =>
     await expect(as("staff").registerPaymentReceived({ orderId })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await read(orderId)).toMatchObject({ payment: "EXPIRED", order: "PENDING", logs: [] });
     await as("admin").registerPaymentReceived({ orderId });
+    expect(await read(orderId)).toMatchObject({ payment: "PAID", order: "PAID" });
+  });
+
+  it("cliente paga a cobrança online depois do recebido por fora: alerta, e estornar o dobro não mexe no pedido", async () => {
+    const reference = `mp-dobro-${Date.now()}`;
+    const orderId = await order({ method: "PIX", status: "PENDING", providerReference: reference });
+    const [row] = await (await getDb())!.select({ publicCode: orders.publicCode }).from(orders).where(eq(orders.id, orderId));
+    await as("admin").registerPaymentReceived({ orderId });
+    await markOrderPaymentPaidByPublicCode(row!.publicCode, reference);
+    expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
+    await markOrderPaymentFailedByPublicCode(row!.publicCode, reference, "REFUNDED");
     expect(await read(orderId)).toMatchObject({ payment: "PAID", order: "PAID" });
   });
 

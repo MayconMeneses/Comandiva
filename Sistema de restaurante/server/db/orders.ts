@@ -226,9 +226,11 @@ export async function markOrderPaymentPaidByPublicCode(publicCode: string, provi
   const [payment] = await db.select().from(payments).where(eq(payments.orderId, order.id)).limit(1).for("update");
   // Já havia um pagamento aprovado e chegou OUTRO (outra referência): o cliente
   // pagou duas vezes. A linha guarda o primeiro — só o estorno dele conta como
-  // estorno do pedido — e o dono é avisado pra devolver o segundo.
-  if (payment?.providerReference && payment.providerReference !== providerReference && (payment.status === "PAID" || payment.status === "REFUNDED")) {
-    void sendOwnerAlert("Segundo pagamento aprovado no mesmo pedido", `O pedido #${order.id} recebeu o pagamento ${providerReference}, além do ${payment.providerReference} já registrado. Confira no painel do gateway e devolva o valor cobrado a mais.`, `secondPayment-${providerReference}`, undefined, "Pagamento de pedido (webhook)");
+  // estorno do pedido — e o dono é avisado pra devolver o segundo. Pago sem
+  // referência é o que a equipe recebeu por fora (ver registerPaymentReceived).
+  if (payment && payment.providerReference !== providerReference && (payment.status === "PAID" || payment.status === "REFUNDED")) {
+    const previous = payment.providerReference ? `do ${payment.providerReference} já registrado` : "do valor recebido por fora, já registrado pela equipe";
+    void sendOwnerAlert("Segundo pagamento aprovado no mesmo pedido", `O pedido #${order.id} recebeu o pagamento ${providerReference}, além ${previous}. Confira no painel do gateway e devolva o valor cobrado a mais.`, `secondPayment-${providerReference}`, undefined, "Pagamento de pedido (webhook)");
     return { found: true as const, orderId: order.id };
   }
   // Nunca resgata um pagamento já estornado de volta pra PAID — o Mercado Pago
@@ -278,10 +280,11 @@ export async function markOrderPaymentFailedByPublicCode(publicCode: string, pro
   // uma tentativa não cancela pedido vivo, nem reabre o de um pedido cancelado.
   if (status === "CANCELLED" && order.status !== "CANCELLED") return { found: true as const, orderId: order.id };
   // Aviso sobre uma cobrança que não é a atual (um Pix antigo que venceu, o
-  // estorno do pagamento em duplicidade) não diz nada sobre o pedido.
+  // estorno do pagamento em duplicidade) não diz nada sobre o pedido. Pago sem
+  // referência foi recebido por fora: nenhum aviso do gateway é sobre ele.
   const [payment] = await db.select().from(payments).where(eq(payments.orderId, order.id)).limit(1).for("update");
-  if (payment?.providerReference && payment.providerReference !== providerReference) {
-    console.warn(`[payments] Aviso ${status} do pagamento ${providerReference} ignorado: a cobrança atual do pedido #${order.id} é ${payment.providerReference}.`);
+  if (payment && payment.providerReference !== providerReference && (payment.providerReference || payment.status === "PAID")) {
+    console.warn(`[payments] Aviso ${status} do pagamento ${providerReference} ignorado: a cobrança atual do pedido #${order.id} é ${payment.providerReference ?? "um recebimento por fora"}.`);
     return { found: true as const, orderId: order.id };
   }
   if (order.status === "CANCELLED" && status !== "REFUNDED") blockedStatuses.push("CANCELLED");

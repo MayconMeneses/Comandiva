@@ -183,9 +183,12 @@ export const adminOrdersRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "Pagamento online: só o administrador pode registrar o recebimento." });
       }
       const now = Date.now();
-      await tx.update(payments).set({ status: "PAID", paidAt: now, updatedAt: now }).where(eq(payments.id, payment.id));
+      // O dinheiro não veio da cobrança online: sem soltar a referência, o cliente
+      // pagando essa cobrança depois passaria por aviso repetido, sem alerta de
+      // pagamento em dobro. A referência antiga fica na auditoria.
+      await tx.update(payments).set({ status: "PAID", providerReference: null, paidAt: now, updatedAt: now }).where(eq(payments.id, payment.id));
       await tx.update(orders).set({ paymentStatus: "PAID", updatedAt: now }).where(eq(orders.id, input.orderId));
-      await tx.insert(orderChangeLogs).values({ orderId: input.orderId, changedByUserId: ctx.user?.id ?? null, changeType: "PAYMENT_RECEIVED", details: JSON.stringify({ amountCents: payment.amountCents, method: payment.method, previousStatus: payment.status }), createdAt: now });
+      await tx.insert(orderChangeLogs).values({ orderId: input.orderId, changedByUserId: ctx.user?.id ?? null, changeType: "PAYMENT_RECEIVED", details: JSON.stringify({ amountCents: payment.amountCents, method: payment.method, previousStatus: payment.status, providerReference: payment.providerReference }), createdAt: now });
     });
     return { success: true };
   }),
