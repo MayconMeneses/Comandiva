@@ -5,7 +5,7 @@ import Choice from "@/components/checkout/Choice";
 import Field from "@/components/checkout/Field";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import PaymentStep, { type PaymentMethod } from "@/components/checkout/PaymentStep";
-import { whatsAppHref } from "@/components/WhatsAppButton";
+import TopBar from "@/components/storefront/TopBar";
 import { useMenuTheme } from "@/hooks/useMenuTheme";
 import { money } from "@/lib/money";
 import "@/storefront.css";
@@ -21,7 +21,7 @@ import { OfflineRetryNotice } from "@/components/OfflineRetryNotice";
 import { MutationErrorNotice } from "@/components/MutationErrorNotice";
 import { addressMatchesRoute, findBestRouteMatch } from "@shared/orderDomain";
 import { cityFromRestaurantAddress } from "@shared/restaurantCity";
-import { ArrowLeft, Bike, Check, MessageCircle, ShoppingBag, Store } from "lucide-react";
+import { Bike, Check, ShoppingBag, Store } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -231,9 +231,8 @@ export default function Checkout() {
   const retrying = isRetryingOffline(createOrder) || isRetryingOffline(createCardPayment) || isRetryingOffline(createPixPayment);
   const actionLabel = retrying ? "Sem conexão, tentando de novo…" : createOrder.isPending ? "Enviando pedido…" : createCardPayment.isPending ? "Abrindo pagamento…" : createPixPayment.isPending ? "Gerando o Pix…" : "Confirmar pedido";
   const delivering = fulfillmentType === "DELIVERY";
-  const helpHref = whatsAppHref(settings.data?.phone, "Olá! Estou fazendo um pedido no site do Comandiva e preciso de ajuda.");
   return <div className="sf" data-tema={theme}><form onSubmit={submit} className="sf-app sf-pay">
-    <header className="sf-top"><button type="button" aria-label="Voltar ao cardápio" onClick={() => setLocation("/")}><ArrowLeft /></button><h1>Quase lá</h1>{helpHref && <a href={helpHref} target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp"><MessageCircle /></a>}</header>
+    <TopBar title="Quase lá" phone={settings.data?.phone} message="Olá! Estou fazendo um pedido no site do Comandiva e preciso de ajuda." onBack={() => setLocation("/")} />
     <main>
       <section className="sf-step"><h2>Como quer receber?</h2><div className="sf-choices"><Choice icon={Bike} label="Receber em casa" selected={delivering} onSelect={() => setFulfillmentType("DELIVERY")} /><Choice icon={Store} label="Retirar no balcão" selected={!delivering} onSelect={() => setFulfillmentType("PICKUP")} /></div>
         {delivering && !routeRequired && <p>Chega em {preview.data?.estimatedDeliveryMin ?? 30} a {preview.data?.estimatedDeliveryMax ?? 50} min.</p>}</section>
