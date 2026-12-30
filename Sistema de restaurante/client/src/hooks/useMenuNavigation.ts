@@ -4,7 +4,7 @@ import type { MenuProduct } from "@/lib/menuTypes";
 import { useCallback, useEffect, useState } from "react";
 
 export type MenuEvent = { id: number; title: string; description: string | null; imageUrl: string | null; eventDate: string | null };
-export type MenuSheet = { kind: "product"; product: MenuProduct; editing?: CartItem } | { kind: "event"; event: MenuEvent } | { kind: "promotion"; promotion: PromotionRecord } | { kind: "cart" } | { kind: "search" } | { kind: "help" };
+export type MenuSheet = { kind: "product"; product: MenuProduct; editing?: CartItem } | { kind: "event"; event: MenuEvent } | { kind: "promotion"; promotion: PromotionRecord } | { kind: "cart" } | { kind: "search" } | { kind: "help" } | { kind: "bill" };
 type MenuHistory = { menuCategory?: number; menuSheet?: MenuSheet["kind"] };
 
 const stateOf = (): MenuHistory => (window.history.state as MenuHistory | null) ?? {};

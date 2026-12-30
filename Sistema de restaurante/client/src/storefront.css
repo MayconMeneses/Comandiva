@@ -1,4 +1,4 @@
-/* Cardápio do cliente. Tudo vive dentro de .sf para não alcançar o painel nem a mesa. */
+/* Cardápio do cliente. Tudo vive dentro de .sf para não alcançar o painel da equipe. */
 .sf{--marca:#ff5a26;--sobre-marca:#0a0b0c;--fundo:#0a0b0c;--sup:#15181a;--sup2:#202427;--tinta:#f6f7f7;--suave:#a9b1b5;--linha:#2a2f33;--campo:#7f898e;--ok:#5fe3a1;--marca-t:var(--marca);color-scheme:dark;background:var(--fundo);color:var(--tinta);font:400 16px/1.4 Archivo,Arial,sans-serif;min-height:100dvh;-webkit-tap-highlight-color:transparent}
 .sf[data-tema=light]{--fundo:#eef0f1;--sup:#fff;--sup2:#e4e7e9;--tinta:#101214;--suave:#565e62;--linha:#d6dadc;--campo:#6b7478;--ok:#166a40;--marca-t:color-mix(in srgb,var(--marca) 52%,#000);color-scheme:light}
 body:has(.sf){background:#0a0b0c}
@@ -243,3 +243,19 @@ html[data-sf-light]::view-transition-old(root),html[data-sf-light]::view-transit
 .sf-find{display:grid;gap:14px}
 .sf-info{color:var(--suave);padding:22px 16px 0}
 .sf-info+.sf-main{margin:16px 12px 0;width:calc(100% - 24px)}
+
+/* mesa */
+.sf-back{position:absolute;left:12px;top:12px;width:52px;height:52px;border-radius:50%;background:#0a0b0cb8;color:#f6f7f7;display:grid;place-items:center}
+.sf-enter{width:100%;min-height:88px;padding:0 18px;gap:16px;font-size:21px;font-weight:800}
+.sf .sf-enter svg:first-child{width:34px;height:34px}
+.sf-enter span{flex:1}
+.sf-help button:disabled{color:var(--suave);cursor:not-allowed}
+.sf .sf-help button:disabled svg{color:inherit}
+.sf-step .sf-help>*{background:var(--sup)}
+.sf-round{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--linha)}
+.sf-round b{color:var(--marca-t)}
+.sf-round[data-status=COMPLETED] b{color:var(--ok)}
+.sf-round[data-status=CANCELLED]{color:var(--suave)}
+.sf-round[data-status=CANCELLED] b{color:inherit}
+.sf-round p{grid-column:1/-1;color:var(--suave)}
+.sf-help small{display:block;font-weight:400;font-size:14px;margin-top:2px}

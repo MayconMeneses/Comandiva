@@ -40,7 +40,7 @@ function Router() {
 }
 
 function App() {
-  return <ErrorBoundary><ThemeProvider defaultTheme="light" switchable><TooltipProvider><CartProvider><PwaInstallProvider><Toaster /><PendingOrderBanner /><Router /></PwaInstallProvider></CartProvider></TooltipProvider></ThemeProvider></ErrorBoundary>;
+  return <ErrorBoundary><ThemeProvider defaultTheme="light"><TooltipProvider><CartProvider><PwaInstallProvider><Toaster /><PendingOrderBanner /><Router /></PwaInstallProvider></CartProvider></TooltipProvider></ThemeProvider></ErrorBoundary>;
 }
 
 export default App;

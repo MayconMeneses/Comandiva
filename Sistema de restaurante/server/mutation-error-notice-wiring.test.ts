@@ -43,7 +43,7 @@ describe("MutationErrorNotice — ligado nos 5 pontos de erro final de mutation 
   });
 
   it("TableSession.tsx (mesa via QR): addRound usa MutationErrorNotice", () => {
-    expect(tableSessionSource).toContain('<MutationErrorNotice error={addRound.error} className="mt-2 text-xs text-red-700" />');
+    expect(tableSessionSource).toContain('<MutationErrorNotice error={addRound.error} className="sf-alert" />');
   });
 
   it("TableMapManager.tsx (equipe): addRound e recordBillPayment usam MutationErrorNotice", () => {

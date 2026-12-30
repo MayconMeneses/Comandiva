@@ -17,17 +17,13 @@ vi.mock("@/contexts/CartContext", () => ({
 }));
 vi.mock("@/hooks/useCartDiscount", () => ({ useCartDiscount: () => ({ discountCents: 0, discountOf: () => 0 }) }));
 vi.mock("wouter", () => ({ useLocation: () => ["/", vi.fn()], useRoute: () => [true, { token: "mesa-1" }] }));
-vi.mock("@/contexts/ThemeContext", () => ({ useTheme: () => ({ theme: "light" }) }));
-vi.mock("@/components/ThemeSwitcher", () => ({ default: () => null }));
-vi.mock("@/components/CategoryRail", () => ({ default: () => null }));
-vi.mock("@/components/PromotionStrip", () => ({ default: () => null }));
 vi.mock("@/components/WhatsAppButton", () => ({ default: () => null, whatsAppHref: () => null }));
 vi.mock("@/lib/trpc", () => {
   const query = (data?: unknown) => ({ useQuery: () => ({ data, isLoading: false, error: null }) });
   const mutation = { useMutation: () => ({ isPending: false, isPaused: false, failureCount: 0, error: null, mutate: vi.fn() }) };
   return { trpc: {
     useUtils: () => ({ table: { resolve: { invalidate: vi.fn() } } }),
-    catalog: { settings: query(), list: query([]), promotions: query([]), deliveryRoutes: query([]) },
+    catalog: { settings: query(), list: query([]), promotions: query([]), events: query([]), deliveryRoutes: query([]) },
     order: { paymentCapabilities: query({ pix: false, pixKey: "chave", card: true }), preview: query(), create: mutation, createCardPayment: mutation, createPixPayment: mutation },
     table: { resolve: query({ table: { label: "Mesa 1", sector: "Salão" }, waiterRequested: false, session: null, orders: [], totalCents: 0, balanceDueCents: 0 }), addRound: mutation, requestBill: mutation, callWaiter: mutation },
   } };
@@ -60,7 +56,7 @@ describe("sacolas como diálogo", () => {
   it("a sacola da mesa também, com os botões − e + nomeados", () => {
     render(createElement(TableSession));
     fireEvent.click(screen.getByRole("button", { name: /Ver cardápio e pedir/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Abrir sacola" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ver pedido/ }));
     const dialog = screen.getByRole("dialog", { name: "Seu pedido" });
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(screen.getByRole("button", { name: "Diminuir quantidade de X-Burguer" })).toBeTruthy();
