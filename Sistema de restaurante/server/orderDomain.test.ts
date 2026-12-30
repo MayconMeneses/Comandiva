@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALLOWED_STATUS_TRANSITIONS, calculateCartTotal, endOfDayInRestaurantTimezone, isCategoryCurrentlyAvailable, normalizePhone, restaurantGreeting, startOfDayInRestaurantTimezone } from "../shared/orderDomain";
+import { ALLOWED_STATUS_TRANSITIONS, CANCEL_REASON_REQUIRED_FROM, calculateCartTotal, endOfDayInRestaurantTimezone, isCategoryCurrentlyAvailable, normalizePhone, restaurantGreeting, startOfDayInRestaurantTimezone } from "../shared/orderDomain";
 
 describe("regras de pedidos", () => {
   it("normaliza telefones brasileiros removendo pontuação e código 55", () => {
@@ -92,5 +92,12 @@ describe("startOfDayInRestaurantTimezone / endOfDayInRestaurantTimezone", () => 
 
   it.each([[4, "Boa noite"], [5, "Bom dia"], [11, "Bom dia"], [12, "Boa tarde"], [17, "Boa tarde"], [18, "Boa noite"], [23, "Boa noite"]])("às %ih do restaurante saúda com %s", (hour, greeting) => {
     expect(restaurantGreeting(new Date(Date.UTC(2026, 0, 15, hour + 3, 30)))).toBe(greeting);
+  });
+});
+
+describe("cancelar depois que a comida saiu da cozinha", () => {
+  it.each(["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"] as const)("%s aceita CANCELLED e exige motivo", status => {
+    expect(ALLOWED_STATUS_TRANSITIONS[status]).toContain("CANCELLED");
+    expect(CANCEL_REASON_REQUIRED_FROM).toContain(status);
   });
 });

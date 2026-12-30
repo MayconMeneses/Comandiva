@@ -56,7 +56,7 @@ describe("administradores adicionais", () => {
     await expect(caller.team.update({ accountId: 10, name: "Admin Atualizado", password: "nova-senha" })).resolves.toEqual({ success: true });
     await expect(caller.team.setActive({ accountId: 10, active: false })).resolves.toEqual({ success: true });
     await expect(caller.team.delete({ accountId: 10 })).resolves.toEqual({ success: true });
-    expect(mocks.update).toHaveBeenCalledWith({ accountId: 10, name: "Admin Atualizado", password: "nova-senha" });
+    expect(mocks.update).toHaveBeenCalledWith({ accountId: 10, name: "Admin Atualizado", password: "nova-senha" }, 1);
     expect(mocks.setActive).toHaveBeenCalledWith(10, false, 1);
     expect(mocks.remove).toHaveBeenCalledWith(10, 1);
   });

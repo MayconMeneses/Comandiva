@@ -64,7 +64,7 @@ export default function PlanAdmin() {
   });
 
   if (snapshot.isLoading) return <div className="grid min-h-[40vh] place-items-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
-  if (snapshot.error || !snapshot.data) return <p className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">Não foi possível carregar os dados do plano.</p>;
+  if (snapshot.error || !snapshot.data) return <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">Não foi possível carregar os dados do plano.</p>;
 
   const data = snapshot.data;
   const allFeatureIds = Object.keys(FEATURE_CATALOG);
@@ -132,7 +132,7 @@ export default function PlanAdmin() {
           <p className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">O pagamento do plano <strong>{data.scheduledPlanName}</strong> ainda não foi confirmado. Se você já pagou, a confirmação pode levar alguns minutos. Se não concluiu, escolha o plano abaixo para tentar de novo.</p>
         ) : null}
         {isCancelScheduled && data.currentPeriodEnd && (
-          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+          <div role="alert" className="mt-4 flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
             <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="flex-1">
               <p>Sua assinatura foi cancelada e continua ativa até <strong>{dateLabel(data.currentPeriodEnd)}</strong>. Depois dessa data, seu acesso é encerrado.</p>
@@ -141,7 +141,7 @@ export default function PlanAdmin() {
           </div>
         )}
         {isPastDue && (
-          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+          <div role="alert" className="mt-4 flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <p>Não conseguimos confirmar seu último pagamento. Verifique a forma de pagamento cadastrada no Mercado Pago para evitar a suspensão do acesso.</p>
           </div>
@@ -280,7 +280,7 @@ export default function PlanAdmin() {
             </DialogDescription>
           </DialogHeader>
           {canPayCurrent ? <p className="mt-2 text-sm text-muted-foreground">Você pode pagar com qualquer conta do Mercado Pago, sua ou de outra pessoa. O e-mail não precisa ser o mesmo do sistema.</p> : null}
-          {changePlan.error && <p className="mt-2 text-sm text-red-700">{changePlan.error.message}</p>}
+          {changePlan.error && <p role="alert" className="mt-2 text-sm text-red-700">{changePlan.error.message}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setPendingChange(null)}>Cancelar</Button>
             <Button disabled={changePlan.isPending} onClick={confirmChange} className="rounded-xl bg-primary hover:bg-primary-hover">{changePlan.isPending ? "Confirmando…" : <>Confirmar <ArrowRight className="ml-1.5 h-4 w-4" /></>}</Button>
@@ -300,7 +300,7 @@ export default function PlanAdmin() {
             <Label htmlFor="cancel-reason">Motivo (opcional)</Label>
             <Input id="cancel-reason" value={cancelReason} onChange={event => setCancelReason(event.target.value)} placeholder="Nos ajuda a melhorar" className="mt-1.5 h-10 rounded-xl bg-card" />
           </div>
-          {cancelSubscription.error && <p className="mt-2 text-sm text-red-700">{cancelSubscription.error.message}</p>}
+          {cancelSubscription.error && <p role="alert" className="mt-2 text-sm text-red-700">{cancelSubscription.error.message}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmCancel(false)}>Voltar</Button>
             <Button disabled={cancelSubscription.isPending} onClick={() => cancelSubscription.mutate({ reason: cancelReason.trim() || undefined })} className="rounded-xl bg-red-700 hover:bg-red-800">{cancelSubscription.isPending ? "Cancelando…" : "Confirmar cancelamento"}</Button>

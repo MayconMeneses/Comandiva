@@ -21,6 +21,7 @@ import {
 import { assertWithinPlanLimit, assertWithinPlanLimitAndInsert } from "../../_core/planLimits";
 import { adminProcedure, requireFeature, restaurantProcedure, router } from "../../_core/trpc";
 import { phoneSchema, safeText } from "../customer";
+import { orderItemsSchema } from "../order";
 import { addRoundToTable, roundItemSchema } from "../table";
 import { sortOrder } from "./shared";
 
@@ -79,7 +80,7 @@ export const adminTablesRouter = router({
     .input(
       z.object({
         tableId: z.number().int().positive(),
-        items: z.array(roundItemSchema).min(1),
+        items: orderItemsSchema(roundItemSchema),
         customerNote: safeText(z.string().max(500)).optional(),
         customer: z.object({ name: safeText(z.string().min(2).max(160)), phone: phoneSchema }).optional(),
         // Chave de idempotência gerada pelo cliente — mesmo raciocínio de

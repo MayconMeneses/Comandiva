@@ -25,6 +25,7 @@ vi.mock("./db", () => ({
   getDashboardMetrics: vi.fn(),
   getRevenueTrend: vi.fn(),
   getStoreSettings: vi.fn(),
+  getOrCreateLicenseCache: vi.fn(async () => null),
   getProductDetail: mocks.getProductDetail,
 }));
 vi.mock("./db/client", async importOriginal => ({ ...(await importOriginal<typeof import("./db/client")>()), getDb: mocks.getDbClient }));
@@ -32,7 +33,7 @@ vi.mock("./_core/alerts", () => ({ sendOwnerAlert: mocks.sendOwnerAlert }));
 
 import { adminOrdersRouter } from "./routers/admin/orders";
 import { catalogRouter } from "./routers/catalog";
-import { getActiveOrdersByPhone, getAdminOrders, markOrderPaymentPaidByPublicCode } from "./db/orders";
+import { getActiveOrdersByPhone, getAdminOrders, markOrderPaymentFailedByPublicCode, markOrderPaymentPaidByPublicCode } from "./db/orders";
 
 const dialect = new MySqlDialect();
 const render = (cond: unknown) => dialect.sqlToQuery(cond as SQL);
@@ -85,6 +86,7 @@ function fakeSelectDb(rowsByCall: unknown[][] = []) {
       const chain: Record<string, unknown> = {
         orderBy: () => chain,
         limit: () => chain,
+        for: () => chain,
         then: (res: (v: unknown) => void, rej?: (e: unknown) => void) => Promise.resolve(rows).then(res, rej),
       };
       return chain;
@@ -116,20 +118,93 @@ describe("filtros no WHERE antes do limit", () => {
 
 describe("pagamento confirmado em pedido cancelado", () => {
   beforeEach(() => vi.clearAllMocks());
-  const order = { id: 7, totalCents: 1000, paymentStatus: "PENDING" };
+  const order = { id: 7, status: "CANCELLED", totalCents: 1000, paymentStatus: "PENDING" };
 
-  it("alerta com o número do pedido quando o pagamento está CANCELLED", async () => {
-    const { db } = fakeSelectDb([[order], [{ id: 3 }]]);
+  it("alerta com o número do pedido quando o PEDIDO está cancelado e deixa o pagamento PAID (estorno registrável)", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [{ id: 3, status: "CANCELLED" }]]);
     mocks.getDbClient.mockResolvedValue(db);
     const res = await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
     expect(res).toMatchObject({ found: true, orderId: 7 });
     expect(mocks.sendOwnerAlert).toHaveBeenCalledTimes(1);
     expect(mocks.sendOwnerAlert.mock.calls[0][1]).toContain("#7");
+    expect(render(wheres[2]).params).not.toContain("CANCELLED");
+    expect(render(wheres[2]).params).toContain("REFUNDED");
   });
 
-  it("não alerta quando não há pagamento cancelado", async () => {
-    const { db } = fakeSelectDb([[order], []]);
+  it("não alerta quando o pedido está ativo, mesmo com o pagamento marcado CANCELLED", async () => {
+    const { db } = fakeSelectDb([[{ ...order, status: "PENDING" }], [{ id: 3, status: "CANCELLED" }]]);
     await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
     expect(mocks.sendOwnerAlert).not.toHaveBeenCalled();
+  });
+
+  it("aviso antigo reentregue depois do estorno não alerta de novo", async () => {
+    const { db } = fakeSelectDb([[order], [{ id: 3, status: "REFUNDED", providerReference: "ref-1" }]]);
+    await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
+    expect(mocks.sendOwnerAlert).not.toHaveBeenCalled();
+  });
+});
+
+describe("duas cobranças no mesmo pedido", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const order = { id: 7, status: "PENDING", totalCents: 1000, paymentStatus: "PAID" };
+  const paid = { id: 3, status: "PAID", providerReference: "ref-1" };
+
+  it("segundo pagamento aprovado com outra referência alerta o dono e não sobrescreve o primeiro", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [paid]]);
+    await markOrderPaymentPaidByPublicCode("ABC", "ref-2", db as never);
+    expect(mocks.sendOwnerAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOwnerAlert.mock.calls[0][0]).toContain("Segundo pagamento");
+    expect(mocks.sendOwnerAlert.mock.calls[0][1]).toContain("ref-2");
+    expect(wheres).toHaveLength(2); // nenhum UPDATE
+  });
+
+  it.each(["REFUNDED", "EXPIRED"] as const)("aviso %s de referência que não é a atual não altera o pedido", async status => {
+    const { db, wheres } = fakeSelectDb([[order], [paid]]);
+    await markOrderPaymentFailedByPublicCode("ABC", "ref-2", status, db as never);
+    expect(wheres).toHaveLength(2); // nenhum UPDATE
+  });
+
+  // Baixa feita pela equipe: o pagamento fica PAID sem referência do gateway.
+  it.each(["PAID", "REFUNDED"] as const)("pagamento online depois do recebido por fora (%s) alerta o dono e não altera o registro", async status => {
+    const { db, wheres } = fakeSelectDb([[order], [{ id: 3, status, providerReference: null }]]);
+    await markOrderPaymentPaidByPublicCode("ABC", "ref-2", db as never);
+    expect(mocks.sendOwnerAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOwnerAlert.mock.calls[0][0]).toContain("Segundo pagamento");
+    expect(mocks.sendOwnerAlert.mock.calls[0][1]).toContain("recebido por fora");
+    expect(wheres).toHaveLength(2); // nenhum UPDATE
+  });
+
+  it("estorno do pagamento online em dobro não estorna o que foi recebido por fora", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [{ id: 3, status: "PAID", providerReference: null }]]);
+    await markOrderPaymentFailedByPublicCode("ABC", "ref-2", "REFUNDED", db as never);
+    expect(wheres).toHaveLength(2); // nenhum UPDATE
+  });
+
+  it("primeiro pagamento online de um pedido pendente é registrado sem alerta", async () => {
+    const { db, wheres } = fakeSelectDb([[{ ...order, paymentStatus: "PENDING" }], [{ id: 3, status: "PENDING", providerReference: null }]]);
+    await markOrderPaymentPaidByPublicCode("ABC", "ref-1", db as never);
+    expect(mocks.sendOwnerAlert).not.toHaveBeenCalled();
+    expect(wheres).toHaveLength(4); // payments e orders atualizados
+  });
+
+  it("baixa manual solta a referência da cobrança e a guarda na auditoria", async () => {
+    const sets: Array<[unknown, Record<string, unknown>]> = [];
+    const logs: Array<{ details: string }> = [];
+    const rows = [[{ id: 7, status: "COMPLETED", archivedAt: null, createdAt: 1 }], [{ id: 3, status: "EXPIRED", method: "PIX", amountCents: 1000, providerReference: "ref-1" }]];
+    const tx = {
+      select: () => ({ from: () => ({ where: () => ({ limit: () => ({ for: async () => rows.shift() }) }) }) }),
+      update: (table: unknown) => ({ set: (values: Record<string, unknown>) => ({ where: async () => { sets.push([table, values]); } }) }),
+      insert: () => ({ values: async (value: { details: string }) => { logs.push(value); } }),
+    };
+    mocks.getDb.mockResolvedValue({ transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) });
+    await adminOrdersRouter.createCaller(adminContext).registerPaymentReceived({ orderId: 7 });
+    expect(sets.find(([table]) => table === payments)![1]).toMatchObject({ status: "PAID", providerReference: null });
+    expect(JSON.parse(logs[0].details)).toMatchObject({ providerReference: "ref-1" });
+  });
+
+  it("estorno da referência atual continua sendo aplicado", async () => {
+    const { db, wheres } = fakeSelectDb([[order], [paid]]);
+    await markOrderPaymentFailedByPublicCode("ABC", "ref-1", "REFUNDED", db as never);
+    expect(wheres).toHaveLength(3);
   });
 });

@@ -1,4 +1,4 @@
-import { CreateBucketCommand, GetObjectCommand, HeadBucketCommand, PutBucketPolicyCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, ListObjectsV2Command, PutBucketPolicyCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
@@ -171,6 +171,23 @@ export function keyFromPublicUrl(url: string): string {
   const base = ENV.s3PublicBaseUrl.replace(/\/+$/, "");
   if (!url.startsWith(`${base}/`)) throw new Error("URL não pertence a este bucket de armazenamento.");
   return url.slice(base.length + 1);
+}
+
+/**
+ * Apaga todos os arquivos sob um prefixo. Usado na exclusão LGPD: trocar ou
+ * remover um anexo só muda a URL no banco, o arquivo antigo continua no bucket.
+ */
+export async function storageDeletePrefix(prefix: string): Promise<void> {
+  const key = normalizeKey(prefix);
+  const { bucket, client } = getS3Config();
+  let token: string | undefined;
+  do {
+    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: key, ContinuationToken: token }));
+    for (const object of page.Contents ?? []) {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: object.Key }));
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
 }
 
 export async function storageGetSignedUrl(relKey: string): Promise<string> {

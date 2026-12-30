@@ -216,6 +216,14 @@ Já foi criado automaticamente na Etapa 4 pelo seed, usando `BOOTSTRAP_ADMIN_USE
 `BOOTSTRAP_ADMIN_PASSWORD` do `.env`. Se quiser confirmar ou criar acessos adicionais depois,
 use o próprio painel (`/admin` → Equipe/Acessos) já logado como esse administrador principal.
 
+Em produção, o app **não sobe** numa instalação sem administrador se `BOOTSTRAP_ADMIN_PASSWORD`
+ainda for a senha de exemplo do `env.example`, nem em qualquer instalação se o seed falhar
+(veja o motivo em `docker compose ... logs app`). O seed só cria o administrador inicial quando
+não existe nenhum. A conta de `BOOTSTRAP_ADMIN_USERNAME` é marcada como principal
+(`PRIMARY_ADMIN_OPEN_ID`); numa instalação antiga, essa pessoa precisa entrar de novo uma vez.
+Para marcar bastam essas duas variáveis (a senha não é necessária) e a conta estar ativa; se
+nenhuma ficar marcada, o log do boot avisa (`Nenhuma conta marcada como administrador principal`).
+
 ## Etapa 11 — Testar o menu público
 
 Acesse `https://seudominio.com.br` e confirme: categorias aparecem, imagens carregam (via
@@ -240,6 +248,15 @@ docker compose -f docker-compose.independent.yml exec app node scripts/backup-db
 docker compose -f docker-compose.independent.yml cp app:/app/backups ./backups
 ```
 
+**Volume criado por uma versão anterior** (só precisa uma vez): se o backup falhar com
+`EACCES: permission denied`, o volume de backups ainda pertence ao `root`. Atualize a imagem e
+corrija o dono:
+
+```bash
+docker compose -f docker-compose.independent.yml up -d --build
+docker compose -f docker-compose.independent.yml run --rm --no-deps --user root --entrypoint chown app -R node:node /app/backups
+```
+
 Para automatizar, adicione um cron na própria VPS (fora do container, rodando via `docker
 compose exec`):
 
@@ -248,24 +265,51 @@ crontab -e
 ```
 
 ```
-0 4 * * * cd /opt/mmsystemcreator && docker compose -f docker-compose.independent.yml exec -T app node scripts/backup-db.mjs backups/auto-$(date +\%F).tar.gz && find backups -name 'auto-*.tar.gz*' -mtime +14 -delete
+0 4 * * * cd /opt/mmsystemcreator && docker compose -f docker-compose.independent.yml exec -T app node scripts/backup-db.mjs backups/auto-$(date +\%F).tar.gz >> /var/log/comandiva-backup.log 2>&1
 ```
 
-Isso gera um backup diário às 4h e apaga automaticamente os com mais de 14 dias (retenção
-simples, sem depender de serviço pago). **Preencha `BACKUP_OFFSITE_S3_*` em `.env`** (qualquer
-destino compatível com S3 — ex.: Backblaze B2) para o backup ser enviado sozinho pra fora da
-VPS a cada execução — sem isso, um backup que mora só no mesmo disco do servidor não protege
-contra perda da VPS inteira.
+Isso gera um backup diário às 4h. A **retenção é feita pelo próprio script** (os backups ficam
+no volume do container, então um `find` na VPS não os alcança): depois de cada backup bem-feito,
+ele apaga os `auto-*`/`backup-*` com mais de `BACKUP_RETENTION_DAYS` dias (padrão 14; `0`
+desliga). O backup recém-feito e os `manual-*` nunca são apagados. Se o backup ou a cópia
+externa falhar, o script sai com erro e avisa pelos canais de alerta do `.env` (Telegram,
+webhook ou e-mail). Se o container `app` estiver parado, o script nem roda e não há aviso:
+confira o log de vez em quando.
+
+Se o seu cron antigo termina com `&& find backups ... -delete`, troque pela linha acima.
+
+**Preencha `BACKUP_OFFSITE_S3_*` em `.env`** (qualquer destino compatível com S3 — ex.:
+Backblaze B2) para o backup ser enviado sozinho pra fora da VPS a cada execução — sem isso, um
+backup que mora só no mesmo disco do servidor não protege contra perda da VPS inteira. A
+retenção acima não apaga nada no destino externo: configure lá uma regra de expiração.
 
 Para restaurar (ex.: em caso de recuperação de desastre — funciona tanto com o novo formato
 `.tar.gz`/`.tar.gz.enc` quanto com um `.sql` antigo, de antes desta mudança):
 
+> **Atenção:** o restore **apaga e recria o banco** antes de importar. O que foi vendido
+> depois do backup se perde. **O app precisa estar parado** durante a restauração.
+
+1. Faça um backup do estado atual (passo acima), mesmo que ele esteja com problema.
+2. Pare o app (o banco e o storage continuam ligados):
+
 ```bash
-docker compose -f docker-compose.independent.yml exec -T app node scripts/restore-db.mjs backups/auto-2026-09-03.tar.gz.enc
+docker compose -f docker-compose.independent.yml stop app
 ```
 
-O restore foi verificado de ponta a ponta (banco + storage, criptografado) restaurando num
-banco descartável separado — não é só um script que existe, foi comprovado que funciona.
+3. Restaure, repetindo o nome do banco (`pubx`, ou o `MYSQL_DATABASE` do seu `.env`) para confirmar:
+
+```bash
+docker compose -f docker-compose.independent.yml run --rm --no-deps --entrypoint node app scripts/restore-db.mjs backups/auto-2026-09-03.tar.gz.enc --confirmar=pubx
+```
+
+4. Suba o app de novo (ele aplica as migrations que faltarem):
+
+```bash
+docker compose -f docker-compose.independent.yml up -d app
+```
+
+O restore nunca grava em outro banco: dumps antigos com `CREATE DATABASE`/`USE` têm essas
+linhas ignoradas.
 
 ---
 

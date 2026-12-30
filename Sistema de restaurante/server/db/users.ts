@@ -170,8 +170,14 @@ async function getRestaurantAccessAccount(accountId: number) {
   return { db, credential, user };
 }
 
-export async function updateRestaurantAccessAccount(input: { accountId: number; name: string; password?: string; permissions?: StaffPermissionArea[] | null }) {
+export async function updateRestaurantAccessAccount(input: { accountId: number; name: string; password?: string; permissions?: StaffPermissionArea[] | null }, actorUserId?: number) {
   const { db, credential, user } = await getRestaurantAccessAccount(input.accountId);
+  // Só o próprio administrador principal mexe na senha/acesso dele: sem isso, um
+  // admin adicional trocava a senha do dono e tomava a conta. Sem saber quem está
+  // pedindo, recusa. O nome de exibição continua editável.
+  if (user.openId === ENV.primaryAdminOpenId && user.id !== actorUserId && (input.password || input.permissions !== undefined)) {
+    throw new Error("Só o próprio administrador principal pode alterar a senha ou o acesso dele.");
+  }
   await db.update(users).set({ name: input.name.trim(), updatedAt: new Date() }).where(eq(users.id, user.id));
   const updates: { updatedAt: number; passwordHash?: string; permissions?: string | null; sessionsValidAfter?: number } = { updatedAt: Date.now() };
   if (input.password) {

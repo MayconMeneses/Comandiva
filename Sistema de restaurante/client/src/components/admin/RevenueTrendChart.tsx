@@ -30,7 +30,7 @@ export default function RevenueTrendChart() {
     </div>
 
     {trend.isLoading && <div className="mt-6 h-48 animate-pulse rounded-xl bg-muted" />}
-    {trend.error && <p className="mt-6 text-sm text-red-700">Não foi possível carregar o movimento agora. {trend.error.message}</p>}
+    {trend.error && <p role="alert" className="mt-6 text-sm text-red-700">Não foi possível carregar o movimento agora. {trend.error.message}</p>}
 
     {data && <>
       <div className="mt-5 flex flex-wrap items-end gap-x-8 gap-y-2">
@@ -55,7 +55,7 @@ export default function RevenueTrendChart() {
               <rect x={x} y={BASELINE_Y - height} width={Math.max(1, barWidth)} height={height} rx={2} className={isLast ? "fill-primary" : undefined} fill={isLast ? undefined : isPeak ? "#e9a94f" : "#d99a7f"}>
                 <title>{`${bucket.label}: ${money(bucket.revenueCents)} · ${bucket.orderCount} pedido(s)`}</title>
               </rect>
-              {index % labelEvery === 0 && <text x={x + barWidth / 2} y={CHART_HEIGHT - 6} fontSize={10} textAnchor="middle" fill="#8a7a68">{bucket.label}</text>}
+              {index % labelEvery === 0 && <text x={x + barWidth / 2} y={CHART_HEIGHT - 6} fontSize={10} textAnchor="middle" fill="#736452">{bucket.label}</text>}
             </g>;
           })}
         </svg>

@@ -107,7 +107,7 @@ export default function PaymentGatewayManager() {
               <div><Label>Chave secreta {editing?.hasSecretKey ? "(já configurada — deixe em branco para manter)" : form.provider === "MERCADO_PAGO" ? "(obrigatória: Assinatura secreta do webhook no Mercado Pago)" : "(se aplicável)"}</Label><Input type="password" value={form.secretKey} onChange={event => setForm({ ...form, secretKey: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-white" /></div>
               <div><Label>Observações (opcional)</Label><Input value={form.extra} onChange={event => setForm({ ...form, extra: event.target.value })} className="mt-1.5 h-11 rounded-xl bg-white" /></div>
             </div>
-            {save.error ? <p className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
+            {save.error ? <p role="alert" className="mt-4 text-sm text-red-700">{save.error.message}</p> : null}
             <Button disabled={save.isPending} className="mt-6 h-11 w-full rounded-xl bg-primary hover:bg-primary-hover">{save.isPending ? "Salvando…" : "Salvar gateway"}</Button>
           </form>
         </div>

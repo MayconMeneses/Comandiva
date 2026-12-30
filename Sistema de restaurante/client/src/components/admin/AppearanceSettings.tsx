@@ -159,7 +159,7 @@ export default function AppearanceSettings({ settings }: AppearanceSettingsProps
           </>}
     </div>
 
-    {update.error && <p className="mt-4 text-sm text-red-700">{update.error.message}</p>}
+    {update.error && <p role="alert" className="mt-4 text-sm text-red-700">{update.error.message}</p>}
     <Button disabled={update.isPending} onClick={save} className="mt-6 h-11 rounded-xl bg-primary hover:bg-primary-hover">{update.isPending ? "Salvando…" : "Salvar aparência"}</Button>
 
     <UpgradeNudgeModal open={Boolean(upgradeInfo)} onOpenChange={openValue => { if (!openValue) setUpgradeInfo(null); }} info={upgradeInfo} />

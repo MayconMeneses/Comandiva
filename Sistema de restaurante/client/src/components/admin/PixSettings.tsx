@@ -36,13 +36,13 @@ export default function PixSettings({ settings }: { settings: { isAcceptingOrder
           <div className="flex-1">
             <Input id={uid + "-qr"} type="file" accept="image/png,image/jpeg,image/webp" onChange={event => handlePixQrFile(event.target.files?.[0])} className="h-10 rounded-xl bg-card file:mr-3 file:rounded-lg file:border-0 file:bg-[#f3eadf] file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
             {uploadPixQr.isPending && <p className="mt-1 text-xs text-muted-foreground">Enviando imagem…</p>}
-            {fileError && <p className="mt-1 text-xs text-red-700">{fileError}</p>}
-            {uploadPixQr.error && <p className="mt-1 text-xs text-red-700">{uploadPixQr.error.message}</p>}
+            {fileError && <p role="alert" className="mt-1 text-xs text-red-700">{fileError}</p>}
+            {uploadPixQr.error && <p role="alert" className="mt-1 text-xs text-red-700">{uploadPixQr.error.message}</p>}
             {form.pixQrCodeUrl && <button type="button" onClick={() => setForm({ ...form, pixQrCodeUrl: "" })} className="mt-1 text-xs font-semibold text-primary hover:underline">Remover QR Code</button>}
           </div>
         </div>
       </div>
-      {update.error && <p className="text-sm text-red-700">{update.error.message}</p>}
+      {update.error && <p role="alert" className="text-sm text-red-700">{update.error.message}</p>}
       <Button disabled={update.isPending || uploadPixQr.isPending} className="h-11 rounded-xl bg-primary hover:bg-primary-hover">{update.isPending ? "Salvando…" : update.isSuccess ? "Salvo!" : "Salvar Pix"}</Button>
     </form>
   </section>;

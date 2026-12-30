@@ -4,6 +4,7 @@ import { z } from "zod";
 import { events } from "../../../drizzle/schema";
 import { getDb } from "../../db";
 import { requireFeature, restaurantProcedureFor, router } from "../../_core/trpc";
+import { MAX_IMAGE_UPLOAD_BASE64, MAX_IMAGE_UPLOAD_BYTES } from "../../../shared/const";
 import { assertRealImageMatchesDeclaredType, storagePut } from "../../storage";
 import { optionalId, sortOrder } from "./shared";
 
@@ -37,9 +38,9 @@ export const adminEventsRouter = router({
     await db.delete(events).where(eq(events.id, input.id));
     return { success: true };
   }),
-  uploadEventImage: eventsProcedure.input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(140_000_000) })).mutation(async ({ input }) => {
+  uploadEventImage: eventsProcedure.input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(MAX_IMAGE_UPLOAD_BASE64) })).mutation(async ({ input }) => {
     const bytes = Buffer.from(input.dataBase64, "base64");
-    if (!bytes.length || bytes.length > 100_000_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 100 MB." });
+    if (!bytes.length || bytes.length > MAX_IMAGE_UPLOAD_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 20 MB." });
     await assertRealImageMatchesDeclaredType(bytes, input.contentType);
     const safeFilename = input.filename.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
     const stored = await storagePut(`branding/events/${Date.now()}-${safeFilename}`, bytes, input.contentType);

@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { orders, phoneVerificationCodes } from "../../drizzle/schema";
 import { getDb } from "./client";
 
@@ -33,9 +33,9 @@ export async function createPhoneVerificationCode(phone: string): Promise<string
 }
 
 /**
- * Confirma o código mais recente ainda válido pro telefone. Compare-and-swap
- * simples via `attempts` pra impedir força bruta no código de 6 dígitos
- * (5 tentativas erradas invalida o código, não trava a conta — só pede um
+ * Confirma o código mais recente ainda válido pro telefone. A tentativa é
+ * consumida num UPDATE condicional ANTES de comparar: chamadas em paralelo não
+ * passam do teto de 5 (que invalida o código, não trava a conta — só pede um
  * código novo).
  */
 export async function verifyPhoneVerificationCode(phone: string, code: string): Promise<{ ok: true } | { ok: false; reason: "not_found" | "expired" | "too_many_attempts" | "wrong_code" }> {
@@ -49,14 +49,17 @@ export async function verifyPhoneVerificationCode(phone: string, code: string): 
     .orderBy(desc(phoneVerificationCodes.createdAt))
     .limit(1);
   if (!pending) return { ok: false, reason: "not_found" };
-  if (pending.attempts >= MAX_ATTEMPTS) return { ok: false, reason: "too_many_attempts" };
+  const [spent] = await db
+    .update(phoneVerificationCodes)
+    .set({ attempts: sql`${phoneVerificationCodes.attempts} + 1` })
+    .where(and(eq(phoneVerificationCodes.id, pending.id), lt(phoneVerificationCodes.attempts, MAX_ATTEMPTS), isNull(phoneVerificationCodes.consumedAt)));
+  if (!spent.affectedRows) return { ok: false, reason: "too_many_attempts" };
 
   const matches = await verifyCodeHash(code, pending.codeHash);
-  if (!matches) {
-    await db.update(phoneVerificationCodes).set({ attempts: pending.attempts + 1 }).where(eq(phoneVerificationCodes.id, pending.id));
-    return { ok: false, reason: "wrong_code" };
-  }
-  await db.update(phoneVerificationCodes).set({ consumedAt: now }).where(eq(phoneVerificationCodes.id, pending.id));
+  if (!matches) return { ok: false, reason: "wrong_code" };
+  // Uso único também em paralelo: só quem marcar o código primeiro passa.
+  const [consumed] = await db.update(phoneVerificationCodes).set({ consumedAt: now }).where(and(eq(phoneVerificationCodes.id, pending.id), isNull(phoneVerificationCodes.consumedAt)));
+  if (!consumed.affectedRows) return { ok: false, reason: "not_found" };
   return { ok: true };
 }
 

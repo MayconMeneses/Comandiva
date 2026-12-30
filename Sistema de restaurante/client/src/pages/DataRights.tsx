@@ -2,6 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
+import { useCart } from "@/contexts/CartContext";
+import { eraseDeviceData } from "@/lib/deviceData";
 import { applyColorTheme } from "@/lib/applyColorTheme";
 import { isMarcaBackground, MARCA_GRADIENT } from "@shared/colorThemes";
 import { STATUS_LABELS } from "@shared/orderDomain";
@@ -22,6 +24,13 @@ export default function DataRights() {
   const [token, setToken] = useState("");
   const [smsWarning, setSmsWarning] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deviceStep, setDeviceStep] = useState<"idle" | "confirm" | "done" | "failed">("idle");
+  const { clearCart } = useCart();
+  const eraseDevice = () => {
+    const erased = eraseDeviceData();
+    if (erased) clearCart();
+    setDeviceStep(erased ? "done" : "failed");
+  };
 
   const normalizedPhone = phone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
   const validPhone = normalizedPhone.length === 10 || normalizedPhone.length === 11;
@@ -84,7 +93,7 @@ export default function DataRights() {
               <Label htmlFor="dr-phone">Telefone usado nos seus pedidos</Label>
               <Input id="dr-phone" value={phone} onChange={event => { setPhone(event.target.value); setPhoneError(null); }} inputMode="tel" autoComplete="tel" placeholder="(85) 99999-9999" className="mt-2 h-10 rounded-xl bg-[#fffdfa] text-[#231d18]" />
               {phoneError && <p role="alert" className="mt-2 text-sm font-medium text-[#a43720]">{phoneError}</p>}
-              {requestCode.error && <p className="mt-2 text-sm font-medium text-[#a43720]">{requestCode.error.message}</p>}
+              {requestCode.error && <p role="alert" className="mt-2 text-sm font-medium text-[#a43720]">{requestCode.error.message}</p>}
             </div>
             <Button disabled={requestCode.isPending} className="h-10 self-end rounded-xl bg-primary hover:bg-primary-hover"><KeyRound className="mr-2 h-4 w-4" />{requestCode.isPending ? "Enviando…" : "Enviar código"}</Button>
           </form>
@@ -93,7 +102,7 @@ export default function DataRights() {
         {step === "code" && (
           <div className="mt-7 rounded-2xl bg-[#fffdf8] p-5 text-[#231d18] shadow-[0_12px_35px_rgba(53,34,17,.06)]">
             {smsWarning && <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Não conseguimos confirmar o envio do SMS agora. Se o código não chegar, use o botão de WhatsApp na Política de Privacidade para falar com a gente diretamente.</p>}
-            <p className="text-sm leading-6 text-[#8a7a68]">Enviamos um código de 6 dígitos por SMS para <strong className="text-[#231d18]">{phone}</strong>. Ele vale por 10 minutos.</p>
+            <p className="text-sm leading-6 text-[#736452]">Enviamos um código de 6 dígitos por SMS para <strong className="text-[#231d18]">{phone}</strong>. Ele vale por 10 minutos.</p>
             <form onSubmit={submitCode} noValidate className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
               <div>
                 <Label htmlFor="dr-code">Código recebido</Label>
@@ -111,18 +120,18 @@ export default function DataRights() {
             <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900"><ShieldCheck className="h-4 w-4" />Telefone confirmado — esta sessão vale por 15 minutos.</div>
 
             {myData.isLoading ? <p className="text-sm text-muted-foreground">Carregando seus dados…</p> : myData.error ? (
-              <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{myData.error.message}</p>
+              <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{myData.error.message}</p>
             ) : (
               <>
                 <section className="rounded-2xl bg-[#fffdf8] p-5 text-[#231d18] shadow-[0_12px_35px_rgba(53,34,17,.06)]">
                   <h2 className="font-display text-xl font-bold">Seus dados cadastrados</h2>
                   {myData.data?.customer ? (
-                    <div className="mt-3 space-y-1 text-sm text-[#8a7a68]">
+                    <div className="mt-3 space-y-1 text-sm text-[#736452]">
                       <p><strong className="text-[#231d18]">Nome:</strong> {myData.data.customer.name}</p>
                       <p><strong className="text-[#231d18]">Telefone:</strong> {phone}</p>
                       {myData.data.customer.addresses?.[0] && <p><strong className="text-[#231d18]">Endereço mais recente:</strong> {myData.data.customer.addresses[0].street}, {myData.data.customer.addresses[0].number} — {myData.data.customer.addresses[0].neighborhood}, {myData.data.customer.addresses[0].city}/{myData.data.customer.addresses[0].state}</p>}
                     </div>
-                  ) : <p className="mt-3 text-sm text-[#8a7a68]">Não encontramos um cadastro salvo para este telefone.</p>}
+                  ) : <p className="mt-3 text-sm text-[#736452]">Não encontramos um cadastro salvo para este telefone.</p>}
 
                   <h3 className="mt-5 font-semibold">Pedidos ({myData.data?.orders.length ?? 0})</h3>
                   {myData.data?.orders.length ? (
@@ -130,13 +139,13 @@ export default function DataRights() {
                       {myData.data.orders.map(order => (
                         <div key={order.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#eee4d8] px-3 py-1.5 text-xs">
                           <span className="font-semibold">{order.publicCode}</span>
-                          <span className="text-[#8a7a68]">{new Date(order.createdAt).toLocaleDateString("pt-BR")}</span>
-                          <span className="text-[#8a7a68]">{STATUS_LABELS[order.status as keyof typeof STATUS_LABELS] ?? order.status}</span>
+                          <span className="text-[#736452]">{new Date(order.createdAt).toLocaleDateString("pt-BR")}</span>
+                          <span className="text-[#736452]">{STATUS_LABELS[order.status as keyof typeof STATUS_LABELS] ?? order.status}</span>
                           <span className="font-semibold">{money(order.totalCents)}</span>
                         </div>
                       ))}
                     </div>
-                  ) : <p className="mt-2 text-sm text-[#8a7a68]">Nenhum pedido encontrado para este telefone.</p>}
+                  ) : <p className="mt-2 text-sm text-[#736452]">Nenhum pedido encontrado para este telefone.</p>}
 
                   <Button type="button" variant="outline" onClick={downloadData} className="mt-4 h-9 rounded-lg border-[#d8c7b0] bg-white text-[#231d18]"><Download className="mr-1.5 h-3.5 w-3.5" />Baixar meus dados (JSON)</Button>
                 </section>
@@ -152,7 +161,7 @@ export default function DataRights() {
                       <Button type="button" variant="ghost" onClick={() => setConfirmDelete(false)} className="h-9 text-red-700">Cancelar</Button>
                     </div>
                   )}
-                  {deleteMyData.error && <p className="mt-2 text-xs text-red-700">{deleteMyData.error.message}</p>}
+                  {deleteMyData.error && <p role="alert" className="mt-2 text-xs text-red-700">{deleteMyData.error.message}</p>}
                 </section>
               </>
             )}
@@ -163,10 +172,22 @@ export default function DataRights() {
           <div className="mt-7 flex flex-col items-center gap-3 rounded-2xl bg-[#fffdf8] p-8 text-center text-[#231d18] shadow-[0_12px_35px_rgba(53,34,17,.06)]">
             <CheckCircle2 className="h-10 w-10 text-emerald-600" />
             <h2 className="font-display text-2xl font-bold">Dados removidos</h2>
-            <p className="max-w-sm text-sm leading-6 text-[#8a7a68]">Seu nome, telefone e endereço foram anonimizados. Obrigado por usar o Comandiva.</p>
+            <p className="max-w-sm text-sm leading-6 text-[#736452]">Seu nome, telefone e endereço foram anonimizados. Obrigado por usar o Comandiva.</p>
             <Button onClick={() => setLocation("/")} className="mt-2 h-10 rounded-xl bg-primary hover:bg-primary-hover">Voltar ao cardápio</Button>
           </div>
         )}
+
+        <section className="mt-7 rounded-2xl bg-[#fffdf8] p-5 text-[#231d18] shadow-[0_12px_35px_rgba(53,34,17,.06)]">
+          <h2 className="font-semibold">Dados guardados neste aparelho</h2>
+          <p className="mt-1 text-xs leading-5 text-[#736452]">Seu nome, endereço e códigos dos pedidos ficam salvos neste navegador. Apagar não exige código por SMS e não remove os dados do restaurante. Depois disso, este aparelho deixa de mostrar os detalhes dos pedidos em andamento, e um pedido ainda não enviado é descartado.</p>
+          {deviceStep === "done" ? <p role="status" className="mt-3 text-sm font-semibold text-emerald-700">Pronto: os dados deste aparelho foram apagados.</p> : deviceStep === "confirm" ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button type="button" onClick={eraseDevice} className="h-9 rounded-lg bg-red-700 hover:bg-red-800">Confirmar: apagar deste aparelho</Button>
+              <Button type="button" variant="ghost" onClick={() => setDeviceStep("idle")} className="h-9">Cancelar</Button>
+            </div>
+          ) : <Button type="button" variant="outline" onClick={() => setDeviceStep("confirm")} className="mt-3 h-9 rounded-lg border-[#d8c7b0] bg-white text-[#231d18]"><Trash2 className="mr-1.5 h-3.5 w-3.5" />Apagar meus dados deste aparelho</Button>}
+          {deviceStep === "failed" && <p role="alert" className="mt-2 text-xs text-red-700">Não foi possível apagar. Limpe os dados do site nas configurações do navegador.</p>}
+        </section>
       </main>
     </div>
   );

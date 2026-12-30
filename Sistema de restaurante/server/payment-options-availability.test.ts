@@ -37,7 +37,7 @@ const checkout = (paymentMethod: "PIX" | "CARD_ONLINE") => ({
 
 function pixOrder(overrides: Record<string, unknown> = {}) {
   return {
-    id: 1, status: "PENDING", fulfillmentType: "DELIVERY", paymentMethod: "PIX", totalCents: 3200, createdAt: 1, items: [], history: [],
+    id: 1, publicCode: "CD-TESTE01", status: "PENDING", fulfillmentType: "DELIVERY", paymentMethod: "PIX", totalCents: 3200, createdAt: 1, items: [], history: [],
     payment: { status: "PENDING", metadata: null }, ...overrides,
   };
 }
@@ -95,28 +95,50 @@ describe("order.track mostra a chave Pix só para pedido em Pix ainda pendente",
   it("pedido em Pix pendente sem cobrança automática: devolve a chave e o QR cadastrados", async () => {
     mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder()]);
     mocks.getStoreSettings.mockResolvedValue({ pixKey: "dono@exemplo.com", pixQrCodeUrl: "https://cdn/qr.png" });
-    const [order] = await caller().order.track({ phone: "85999991234" });
-    expect(order?.pixManual).toEqual({ key: "dono@exemplo.com", qrCodeUrl: "https://cdn/qr.png" });
+    const [order] = await caller().order.track({ phone: "85999991234", codes: ["CD-TESTE01"] });
+    expect(order).toMatchObject({ full: true });
+    expect(order?.full && order.pixManual).toEqual({ key: "dono@exemplo.com", qrCodeUrl: "https://cdn/qr.png" });
+  });
+
+  it("Pix automático que nunca foi gerado (pedido reenviado pela faixa) oferece gerar agora", async () => {
+    mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder({ payment: { status: "PENDING", metadata: JSON.stringify({ changeForCents: null }) } })]);
+    mocks.getStoreSettings.mockResolvedValue({ pixKey: null });
+    mocks.getActiveGatewayAndProvider.mockResolvedValue(GATEWAY_COM_PIX_E_CARTAO);
+    const [order] = await caller().order.track({ phone: "85999991234", codes: ["CD-TESTE01"] });
+    expect(order).toMatchObject({ regeneratePixCode: "CD-TESTE01", pixExpired: false });
   });
 
   it("pagamento já resolvido: não mostra mais a chave", async () => {
     mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder({ payment: { status: "PAID", metadata: null } })]);
     mocks.getStoreSettings.mockResolvedValue({ pixKey: "dono@exemplo.com", pixQrCodeUrl: null });
-    const [order] = await caller().order.track({ phone: "85999991234" });
-    expect(order?.pixManual).toBeNull();
+    const [order] = await caller().order.track({ phone: "85999991234", codes: ["CD-TESTE01"] });
+    expect(order).toMatchObject({ full: true });
+    expect(order?.full && order.pixManual).toBeNull();
   });
 
   it("pedido em dinheiro não recebe a chave (e nem consulta as configurações)", async () => {
     mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder({ paymentMethod: "CASH" })]);
-    const [order] = await caller().order.track({ phone: "85999991234" });
-    expect(order?.pixManual).toBeNull();
+    const [order] = await caller().order.track({ phone: "85999991234", codes: ["CD-TESTE01"] });
+    expect(order).toMatchObject({ full: true });
+    expect(order?.full && order.pixManual).toBeNull();
     expect(mocks.getStoreSettings).not.toHaveBeenCalled();
   });
 
   it("sem chave cadastrada: nada a mostrar", async () => {
     mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder()]);
     mocks.getStoreSettings.mockResolvedValue({ pixKey: null, pixQrCodeUrl: null });
-    const [order] = await caller().order.track({ phone: "85999991234" });
-    expect(order?.pixManual).toBeNull();
+    const [order] = await caller().order.track({ phone: "85999991234", codes: ["CD-TESTE01"] });
+    expect(order).toMatchObject({ full: true });
+    expect(order?.full && order.pixManual).toBeNull();
+  });
+
+  it("só com o telefone (ou com código errado) sai apenas o andamento: nada de itens, valores, Pix ou código", async () => {
+    mocks.getActiveOrdersByPhone.mockResolvedValue([pixOrder({ items: [{ id: 9, productName: "X-Tudo", quantity: 1, lineTotalCents: 3200 }], history: [{ id: 1, status: "PENDING", createdAt: 1, note: "interno" }] })]);
+    mocks.getStoreSettings.mockResolvedValue({ pixKey: "dono@exemplo.com", pixQrCodeUrl: null });
+    for (const codes of [undefined, ["CD-OUTRO99"]]) {
+      const [order] = await caller().order.track({ phone: "85999991234", codes });
+      expect(order).toEqual({ full: false, id: 1, status: "PENDING", fulfillmentType: "DELIVERY", createdAt: 1, history: [{ id: 1, status: "PENDING", createdAt: 1 }], items: [], totalCents: 0 });
+    }
+    expect(mocks.getStoreSettings).not.toHaveBeenCalled();
   });
 });

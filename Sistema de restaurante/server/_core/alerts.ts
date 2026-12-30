@@ -1,5 +1,8 @@
 import nodemailer from "nodemailer";
 import { ENV } from "./env";
+import { redactSecrets } from "./redactSecrets";
+
+export { redactSecrets };
 
 let cachedTransport: ReturnType<typeof nodemailer.createTransport> | null = null;
 
@@ -29,20 +32,6 @@ const SEVERITY_EMOJI: Record<AlertSeverity, string> = { INFO: "🟢", WARNING: "
 const DEFAULT_SEVERITY_BY_KIND: Record<string, AlertSeverity> = { test: "INFO", uncaughtException: "CRITICAL", unhandledRejection: "CRITICAL" };
 
 const MAX_MESSAGE_LENGTH = 3500; // Telegram limita mensagens a 4096 caracteres; deixa folga pro resto do texto.
-
-/**
- * Nunca enviar segredos por engano num alerta — o texto normalmente vem de
- * stack traces/mensagens de erro internas, não de entrada de usuário, mas
- * aplicamos uma rede de segurança mesmo assim.
- */
-export function redactSecrets(text: string): string {
-  return text
-    // Erro de query do Drizzle traz "Failed query: ... params: <valores>": os valores são
-    // dados de cliente (nome, telefone, endereço) — nunca devem ir pra Telegram/e-mail.
-    .replace(/(params:\s*)[^\n]*/gi, "$1[REDACTED]")
-    .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]")
-    .replace(/((?:api[_-]?key|secret|password|senha|token)["'\s:=]+)[^\s"']{4,}/gi, "$1[REDACTED]");
-}
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}\n… (truncado)` : text;

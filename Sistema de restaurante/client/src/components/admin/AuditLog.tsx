@@ -15,6 +15,7 @@ const CHANGE_TYPE_LABELS: Record<string, string> = {
 
 const ACCOUNT_ACTION_LABELS: Record<string, string> = {
   "team.created": "Conta de equipe criada",
+  "team.loginNewIp": "Login de um novo endereço",
   "team.updated": "Conta de equipe editada",
   "team.paused": "Conta de equipe pausada",
   "team.reactivated": "Conta de equipe reativada",
@@ -51,7 +52,7 @@ export default function AuditLog() {
       {query.isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando auditoria…</p>
       ) : query.error ? (
-        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{query.error.message}</p>
+        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{query.error.message}</p>
       ) : entries.length ? (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full min-w-[640px] text-sm">
@@ -96,7 +97,7 @@ export default function AuditLog() {
       {accountQuery.isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando…</p>
       ) : accountQuery.error ? (
-        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{accountQuery.error.message}</p>
+        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{accountQuery.error.message}</p>
       ) : accountEntries.length ? (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full min-w-[640px] text-sm">

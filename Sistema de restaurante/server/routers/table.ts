@@ -1,23 +1,26 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createServiceRequest, getDb, getOrCreateWalkInCustomer, getOrOpenSessionForTable, getSessionWithOrders, findTableByToken, requestSessionBill } from "../db";
+import { createServiceRequest, findOpenSessionForTable, getDb, getOrCreateWalkInCustomer, getOrOpenSessionForTable, getOrOpenSessionInTx, getSessionWithOrders, findTableByToken, requestSessionBill } from "../db";
 import { checkDistinctRateLimit, checkRateLimit } from "../_core/rateLimit";
 import { getLicenseSnapshot } from "../_core/license";
 import { featureProcedure, publicProcedure, router } from "../_core/trpc";
-import { insertPricedOrder, priceOrder } from "./order";
+import { insertPricedOrder, orderItemsSchema, priceOrder } from "./order";
+import { orders } from "../../drizzle/schema";
+import { eq } from "drizzle-orm";
+import { lockTableRow } from "../db/tableSessions";
 import { phoneSchema, safeText } from "./customer";
 import { saveCustomerProfile } from "../db/customers";
 
 export const roundItemSchema = z.object({
   productId: z.number().int().positive(),
   quantity: z.number().int().min(1).max(20),
-  addonOptionIds: z.array(z.number().int().positive()).default([]),
+  addonOptionIds: z.array(z.number().int().positive()).max(30, "Adicionais demais em um item.").default([]),
   note: safeText(z.string().max(500)).optional(),
 });
 
 const addRoundSchema = z.object({
   token: z.string().min(6).max(24),
-  items: z.array(roundItemSchema).min(1, "Adicione pelo menos um item ao pedido."),
+  items: orderItemsSchema(roundItemSchema),
   customerNote: safeText(z.string().max(500)).optional(),
   customer: z.object({ name: safeText(z.string().min(2).max(160)), phone: phoneSchema }).optional(),
   // Chave de idempotência gerada pelo cliente — mesmo raciocínio de
@@ -46,29 +49,39 @@ export async function addRoundToTable(params: {
   const priced = await priceOrder({ items: params.items, fulfillmentType: "DINE_IN" });
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
-  const session = await getOrOpenSessionForTable(params.tableId);
   const customer = params.customer
-    ? await saveCustomerProfile({ phone: params.customer.phone, name: params.customer.name })
+    ? await saveCustomerProfile({ phone: params.customer.phone, name: params.customer.name, overwrite: params.origin === "GARCOM" })
     : await getOrCreateWalkInCustomer();
   if (!customer) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Não foi possível registrar o cliente." });
-  // orders + orderItems + orderItemAddons + orderStatusHistory numa
-  // transação só — mesmo raciocínio de order.create em ./order.ts.
-  const { orderId, code } = await db.transaction(tx => insertPricedOrder({
-    db: tx,
-    priced,
-    fulfillmentType: "DINE_IN",
-    origin: params.origin,
-    paymentMethod: null, // decidido no fechamento da comanda (table_bill_payments), não por rodada
-    customerId: customer.id,
-    customerName: customer.name,
-    customerPhone: customer.phone,
-    customerNote: params.customerNote,
-    tableSessionId: session.id,
-    historyNote: params.historyNote,
-    clientOperationId: params.clientOperationId,
-    now: Date.now(),
-  }));
-  return { orderId, code, sessionId: session.id, totalCents: priced.totalCents };
+  // Comanda + orders + orderItems + orderItemAddons + orderStatusHistory numa
+  // transação só, com a mesa travada: um fechamento simultâneo ou vem antes (a
+  // rodada abre comanda nova) ou depois (já enxerga a rodada e cobra o saldo).
+  const { orderId, code, sessionId } = await db.transaction(async tx => {
+    await lockTableRow(tx, params.tableId);
+    // Reenvio de uma rodada já gravada não pode abrir comanda nova se a dela foi fechada.
+    if (params.clientOperationId) {
+      const [existing] = await tx.select({ id: orders.id, publicCode: orders.publicCode, tableSessionId: orders.tableSessionId }).from(orders).where(eq(orders.clientOperationId, params.clientOperationId)).limit(1);
+      if (existing) return { orderId: existing.id, code: existing.publicCode, sessionId: existing.tableSessionId! };
+    }
+    const session = await getOrOpenSessionInTx(tx, params.tableId);
+    const inserted = await insertPricedOrder({
+      db: tx,
+      priced,
+      fulfillmentType: "DINE_IN",
+      origin: params.origin,
+      paymentMethod: null, // decidido no fechamento da comanda (table_bill_payments), não por rodada
+      customerId: customer.id,
+      customerName: params.customer?.name ?? customer.name,
+      customerPhone: params.customer?.phone ?? customer.phone,
+      customerNote: params.customerNote,
+      tableSessionId: session.id,
+      historyNote: params.historyNote,
+      clientOperationId: params.clientOperationId,
+      now: Date.now(),
+    });
+    return { orderId: inserted.orderId, code: inserted.code, sessionId: session.id };
+  });
+  return { orderId, code, sessionId, totalCents: priced.totalCents };
 }
 
 export const tableRouter = router({
@@ -106,26 +119,28 @@ export const tableRouter = router({
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas tentativas. Aguarde um pouco." });
     const table = await findTableByToken(input.token);
     if (!table) throw new TRPCError({ code: "NOT_FOUND", message: "Mesa não encontrada. Peça ajuda à equipe." });
-    const session = await getOrOpenSessionForTable(table.id);
-    const detail = await getSessionWithOrders(session.id);
+    // Só lê: abrir a página (ou o link guardado) não ocupa a mesa. A comanda
+    // nasce no primeiro pedido, ao chamar o garçom ou pela equipe.
+    const session = await findOpenSessionForTable(table.id);
+    const detail = session ? await getSessionWithOrders(session.id) : undefined;
     return {
       table: { id: table.id, label: table.label, sector: table.sector },
       // Whitelist de campos, igual `orders`/`table` logo abaixo/acima — a
       // linha raw vinda do banco também carrega customerId, notes internas
       // e o id interno da própria comanda, sem necessidade pra essa tela
       // pública (client/src/pages/TableSession.tsx só lê session.status).
-      session: { status: detail!.session.status, partySize: detail!.session.partySize, openedAt: detail!.session.openedAt },
-      orders: detail!.orders.map(order => ({
+      session: detail ? { status: detail.session.status, partySize: detail.session.partySize, openedAt: detail.session.openedAt } : null,
+      orders: (detail?.orders ?? []).map(order => ({
         id: order.id,
         status: order.status,
         totalCents: order.totalCents,
         createdAt: order.createdAt,
         items: order.items.map(item => ({ id: item.id, productName: item.productName, quantity: item.quantity, lineTotalCents: item.lineTotalCents })),
       })),
-      totalCents: detail!.totalCents,
-      paidCents: detail!.paidCents,
-      balanceDueCents: detail!.balanceDueCents,
-      waiterRequested: detail!.waiterRequested,
+      totalCents: detail?.totalCents ?? 0,
+      paidCents: detail?.paidCents ?? 0,
+      balanceDueCents: detail?.balanceDueCents ?? 0,
+      waiterRequested: detail?.waiterRequested ?? false,
     };
   }),
   addRound: featureProcedure("extra_rounds").input(addRoundSchema).mutation(async ({ input, ctx }) => {
@@ -152,7 +167,8 @@ export const tableRouter = router({
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas tentativas. Aguarde um pouco." });
     const table = await findTableByToken(input.token);
     if (!table) throw new TRPCError({ code: "NOT_FOUND", message: "Mesa não encontrada. Peça ajuda à equipe." });
-    const session = await getOrOpenSessionForTable(table.id);
+    const session = await findOpenSessionForTable(table.id);
+    if (!session) throw new TRPCError({ code: "BAD_REQUEST", message: "Ainda não há pedidos nesta mesa para fechar a conta." });
     await requestSessionBill(session.id);
     return { success: true };
   }),

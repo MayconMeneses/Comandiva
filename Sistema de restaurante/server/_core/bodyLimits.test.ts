@@ -94,6 +94,14 @@ describe("registerBodyParsers", () => {
     await request(makeApp()).post("/api/trpc/admin.uploadLogo").send(bigBody).expect(200);
   });
 
+  it("mesmo logado, upload acima do teto real (uma imagem de 20 MB) é recusado", async () => {
+    mocks.authenticateRequest.mockResolvedValue({ id: 1 });
+    const app = makeApp();
+    const image = (bytes: number) => ({ dataBase64: "A".repeat(Math.ceil(bytes / 3) * 4) });
+    await request(app).post("/api/trpc/admin.uploadEventImage").send(image(20_000_000)).expect(200);
+    await request(app).post("/api/trpc/admin.uploadEventImage").send(image(30_000_000)).expect(413);
+  });
+
   it("upload em Modo Suporte (sem sessão normal) também passa", async () => {
     mocks.verifySupportSessionToken.mockResolvedValue({ adminId: 1 });
     await request(makeApp()).post("/api/trpc/admin.uploadLogo").send(bigBody).expect(200);

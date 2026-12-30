@@ -203,6 +203,18 @@ describe("admin.updateOrderStatus — transação", () => {
     expect(mocks.getOrderWithDetails).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"])("cancelar a partir de %s sem motivo é recusado; com motivo grava", async status => {
+    const stub = makeFakeDb({ currentOrder: { ...BASE_ORDER, status } });
+    mocks.getDb.mockResolvedValue(stub.db);
+    const caller = adminOrdersRouter.createCaller(adminContext);
+
+    await expect(caller.updateOrderStatus({ orderId: 10, status: "CANCELLED", note: "  " })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(stub.calls).toHaveLength(0);
+
+    await caller.updateOrderStatus({ orderId: 10, status: "CANCELLED", note: "Cliente não atendeu" });
+    expect(stub.calls.find(call => call.table === orderStatusHistory)?.payload).toMatchObject([{ status: "CANCELLED", note: "Cliente não atendeu" }]);
+  });
+
   it("rejeita transição ilegal antes de qualquer escrita (validação já existente, sem regressão — agora dentro da transação travada)", async () => {
     const stub = makeFakeDb({ currentOrder: { ...BASE_ORDER, status: "COMPLETED" } });
     mocks.getDb.mockResolvedValue(stub.db);

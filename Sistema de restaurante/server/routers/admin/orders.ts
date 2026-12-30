@@ -1,10 +1,10 @@
 import { getLicenseSnapshot } from "../../_core/license";
 import { printsReceiptOnAccept } from "../../../shared/kitchenTv";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { orderChangeLogs, orderStatusHistory, orders, payments, printJobs } from "../../../drizzle/schema";
-import { ALLOWED_STATUS_TRANSITIONS, STATUS_LABELS, endOfDayInRestaurantTimezone, startOfDayInRestaurantTimezone } from "../../../shared/orderDomain";
+import { ALLOWED_STATUS_TRANSITIONS, CANCEL_REASON_REQUIRED_FROM, MIN_CANCEL_REASON_LENGTH, STATUS_LABELS, endOfDayInRestaurantTimezone, startOfDayInRestaurantTimezone } from "../../../shared/orderDomain";
 import { getAdminOrders, getDashboardMetrics, getDb, getOrderWithDetails, getRevenueTrend, getStoreSettings } from "../../db";
 import { adminProcedure, assertFeatureAvailable, restaurantProcedure, restaurantProcedureFor, router } from "../../_core/trpc";
 import { getOrderHistoryFloor, isOrderHistoryLimitedByPlan, STAFF_ORDER_WINDOW_MS } from "../../_core/orderHistoryWindow";
@@ -161,6 +161,37 @@ export const adminOrdersRouter = router({
     });
     return getOrderWithDetails(input.orderId);
   }),
+  // Baixa manual de um pagamento que ficou pendente (ou vencido) e foi recebido
+  // por fora: sem ela, concluir o pedido não dava baixa em Pix do gateway,
+  // cartão online ou Pix pela chave já removida, e ele ficava pendente para
+  // sempre. Qualquer conta da equipe confirma o que é recebido em mãos (o mesmo
+  // que já acontece ao concluir o pedido); passar por cima de uma cobrança do
+  // gateway é só do administrador.
+  registerPaymentReceived: restaurantProcedure.input(z.object({ orderId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
+    const floor = await getOrderHistoryFloor(ctx);
+    await db.transaction(async tx => {
+      // Pedido travado antes do pagamento, na mesma ordem de updateOrderStatus.
+      const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
+      if (!order || order.archivedAt || (floor !== undefined && order.createdAt < floor)) throw new TRPCError({ code: "NOT_FOUND", message: "Pedido não encontrado." });
+      if (order.status === "CANCELLED") throw new TRPCError({ code: "BAD_REQUEST", message: "Pedido cancelado não recebe pagamento." });
+      const [payment] = await tx.select().from(payments).where(eq(payments.orderId, input.orderId)).limit(1).for("update");
+      if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "Pagamento não encontrado para este pedido." });
+      if (payment.status !== "PENDING" && payment.status !== "EXPIRED") throw new TRPCError({ code: "BAD_REQUEST", message: "Só é possível registrar um pagamento pendente ou vencido. Atualize a tela e confira." });
+      if (ctx.user?.role === "staff" && (payment.method === "CARD_ONLINE" || payment.providerReference)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Pagamento online: só o administrador pode registrar o recebimento." });
+      }
+      const now = Date.now();
+      // O dinheiro não veio da cobrança online: sem soltar a referência, o cliente
+      // pagando essa cobrança depois passaria por aviso repetido, sem alerta de
+      // pagamento em dobro. A referência antiga fica na auditoria.
+      await tx.update(payments).set({ status: "PAID", providerReference: null, paidAt: now, updatedAt: now }).where(eq(payments.id, payment.id));
+      await tx.update(orders).set({ paymentStatus: "PAID", updatedAt: now }).where(eq(orders.id, input.orderId));
+      await tx.insert(orderChangeLogs).values({ orderId: input.orderId, changedByUserId: ctx.user?.id ?? null, changeType: "PAYMENT_RECEIVED", details: JSON.stringify({ amountCents: payment.amountCents, method: payment.method, previousStatus: payment.status, providerReference: payment.providerReference }), createdAt: now });
+    });
+    return { success: true };
+  }),
   // Mesma corrida/mesmo fix de markPaymentRefunded acima: SELECT+checagem+
   // escrita dentro de uma única transação, com a linha do pedido travada —
   // sem isso, duas chamadas quase simultâneas pra arquivar o mesmo pedido
@@ -194,6 +225,8 @@ export const adminOrdersRouter = router({
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
     // Em "só TV" (Master) a cozinha não recebe papel. Lido antes da transação, para não segurar a trava do pedido.
     const queuesReceipt = input.status === "ACCEPTED" && ENV.printQueueEnabled && printsReceiptOnAccept((await getLicenseSnapshot()).kitchenTv);
+    // Pix pela chave do restaurante é recebido em mãos; o do gateway, só o webhook confirma.
+    const manualPix = input.status === "COMPLETED" && Boolean((await getStoreSettings())?.pixKey?.trim());
     // Toda a leitura+validação+escrita roda dentro de UMA transação, com a
     // linha do pedido travada (SELECT...FOR UPDATE, mesmo padrão de
     // lockLicenseSingletonRow em server/db/license.ts) — antes, o SELECT que
@@ -228,10 +261,19 @@ export const adminOrdersRouter = router({
       if (!ALLOWED_STATUS_TRANSITIONS[row.status].includes(input.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Não é possível alterar de “${STATUS_LABELS[row.status]}” para “${STATUS_LABELS[input.status]}”.` });
       }
-      // Pra delivery/retirada, "concluído" e "pago" costumam coincidir (recebe = paga na hora).
+      if (input.status === "CANCELLED" && CANCEL_REASON_REQUIRED_FROM.includes(row.status) && (input.note?.trim().length ?? 0) < MIN_CANCEL_REASON_LENGTH) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o motivo do cancelamento." });
+      }
+      // Pra delivery/retirada em dinheiro, cartão na entrega ou Pix pela chave, "concluído"
+      // e "pago" coincidem (recebe = paga na hora). Cobrança online não: concluir
+      // o pedido não prova que o dinheiro entrou, e estornado continua estornado.
       // Numa mesa isso não vale: servir um prato não fecha a comanda, então o pagamento dela
       // só é marcado quando a conta é de fato fechada (ver server/db/tables.ts, closeTableSession).
-      const autoMarksPaid = input.status === "COMPLETED" && row.fulfillmentType !== "DINE_IN";
+      const [payment] = input.status === "COMPLETED"
+        ? await tx.select().from(payments).where(eq(payments.orderId, input.orderId)).limit(1).for("update")
+        : [];
+      const receivedInHand = payment?.status === "PENDING" && (payment.method === "CASH" || payment.method === "CARD_ON_DELIVERY" || (manualPix && payment.method === "PIX" && !payment.providerReference));
+      const autoMarksPaid = input.status === "COMPLETED" && row.fulfillmentType !== "DINE_IN" && receivedInHand;
       // Capturado só aqui (depois do lock), não antes de entrar na transação —
       // mesmo padrão de todas as funções de server/db/tableSessions.ts. Sob
       // contenção real (o cenário que este lock existe pra fechar), uma
@@ -251,7 +293,10 @@ export const adminOrdersRouter = router({
         completedAt: input.status === "COMPLETED" ? now : row.completedAt,
         cancelledAt: input.status === "CANCELLED" ? now : row.cancelledAt,
       }).where(eq(orders.id, input.orderId));
-      if (input.status === "COMPLETED") await tx.update(payments).set({ status: "PAID", paidAt: now, updatedAt: now }).where(eq(payments.orderId, input.orderId));
+      if (input.status === "COMPLETED") {
+        const inHand = or(inArray(payments.method, ["CASH", "CARD_ON_DELIVERY"]), manualPix ? and(eq(payments.method, "PIX"), isNull(payments.providerReference)) : undefined);
+        await tx.update(payments).set({ status: "PAID", paidAt: now, updatedAt: now }).where(and(eq(payments.orderId, input.orderId), eq(payments.status, "PENDING"), inHand));
+      }
       // Só cancela cobranças ainda não pagas: um pagamento PAID continua PAID
       // para a equipe registrar o estorno (markPaymentRefunded) em vez de
       // apagar o registro de que o dinheiro entrou.

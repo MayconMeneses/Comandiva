@@ -51,4 +51,13 @@ describe("resolveOperationalSnapshotState", () => {
     expect(result.isFetching).toBe(true);
     expect(result.refetch).toBe(refetch);
   });
+
+  it("rede caiu com pedidos já na tela: eles continuam, com a hora da última busca que deu certo", () => {
+    const antigo = { snapshot: { ...SNAPSHOT }, savedAt: 111 };
+    const result = resolveOperationalSnapshotState({ data: SNAPSHOT, error: transportError(), isLoading: false, isFetching: false, refetch, dataUpdatedAt: 999 }, antigo);
+    expect(result.isOffline).toBe(true);
+    expect(result.data).toBe(SNAPSHOT);
+    expect(result.cachedAt).toBe(999);
+    expect(result.updatedAt).toBe(999);
+  });
 });

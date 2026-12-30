@@ -1,11 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME, SESSION_MAX_AGE_MS } from "../../shared/const";
-import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRestaurantAccessAccount, getRestaurantAccessAccountRole, getStoredStaffPermissions, listRestaurantAccessAccounts, recordAccountAudit, setRestaurantAccessAccountActive, updateRestaurantAccessAccount } from "../db";
+import { authenticateRestaurantAccount, createRestaurantAccessAccount, deleteRestaurantAccessAccount, getRestaurantAccessAccountRole, getStoredStaffPermissions, isKnownLoginIp, listRestaurantAccessAccounts, recordAccountAudit, rememberLoginIp, setRestaurantAccessAccountActive, updateRestaurantAccessAccount } from "../db";
+import { sendOwnerAlert } from "../_core/alerts";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { assertWithinPlanLimit, assertWithinPlanLimitAndInsert } from "../_core/planLimits";
 import { GRANTABLE_STAFF_AREAS } from "../_core/permissions";
-import { checkRateLimit, clearRateLimit } from "../_core/rateLimit";
+import { checkRateLimit, clearRateLimit, rateLimitIp, refundRateLimit } from "../_core/rateLimit";
 import { sdk } from "../_core/sdk";
 import { adminOnlyProcedure, assertFeatureAvailable, publicProcedure, router } from "../_core/trpc";
 
@@ -16,10 +17,11 @@ const permissionsSchema = z.array(z.enum(GRANTABLE_STAFF_AREAS)).nullable().opti
 // As funções de conta (server/db/users.ts) lançam Error simples para regras de
 // negócio previsíveis. Sem esta tradução, um id inexistente ou a tentativa de
 // remover o admin principal virava "Erro interno" + alerta no Telegram.
-const ACCOUNT_BUSINESS_ERRORS: Array<{ message: string; code: "NOT_FOUND" | "BAD_REQUEST" }> = [
+const ACCOUNT_BUSINESS_ERRORS: Array<{ message: string; code: "NOT_FOUND" | "BAD_REQUEST" | "FORBIDDEN" }> = [
   { message: "Acesso não encontrado.", code: "NOT_FOUND" },
   { message: "O administrador principal não pode ser pausado.", code: "BAD_REQUEST" },
   { message: "O administrador principal não pode ser removido.", code: "BAD_REQUEST" },
+  { message: "Só o próprio administrador principal pode alterar a senha ou o acesso dele.", code: "FORBIDDEN" },
 ];
 async function translateAccountErrors<T>(action: () => Promise<T>): Promise<T> {
   try {
@@ -33,20 +35,40 @@ async function translateAccountErrors<T>(action: () => Promise<T>): Promise<T> {
 
 export const teamRouter = router({
   login: publicProcedure.input(z.object({ username: usernameSchema, password: passwordSchema })).mutation(async ({ input, ctx }) => {
-    const rateLimitKey = `login:${ctx.req.ip}:${input.username.toLowerCase()}`;
+    const ip = rateLimitIp(ctx.req.ip);
+    const rateLimitKey = `login:${ip}:${input.username.toLowerCase()}`;
     const limit = checkRateLimit(rateLimitKey);
     if (!limit.allowed) {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     }
     // Limite por IP SOZINHO (além do por IP+usuário acima): sem ele, dava pra testar
     // uma senha em centenas de usuários diferentes sem nunca estourar o limite de ninguém.
-    const ipLimit = checkRateLimit(`login-ip:${ctx.req.ip}`, { maxAttempts: 30 });
+    const ipLimit = checkRateLimit(`login-ip:${ip}`, { maxAttempts: 30 });
     if (!ipLimit.allowed) {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((ipLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
+    }
+    // Limite por usuário, de qualquer IP: trocar de endereço não dá chutes sem fim.
+    // Fica depois dos limites por IP, para um IP já barrado não gastar o da conta.
+    const userKey = `login-user:${input.username.toLowerCase()}`;
+    const userLimit = checkRateLimit(userKey, { maxAttempts: 50, windowMs: 60 * 60 * 1000 });
+    // Estourado o limite da conta, só continua tentando quem já entrou nela deste
+    // endereço (ainda sob os limites por IP acima): assim terceiros não trancam o
+    // dono fora errando a senha de propósito. O dono é avisado.
+    if (!userLimit.allowed) {
+      void sendOwnerAlert("Muitas tentativas de login numa conta", `O usuário "${input.username}" passou do limite de tentativas por hora. Endereços novos ficam bloqueados; os que já entraram nessa conta continuam. Se não foi a equipe, troque a senha.`, "loginAttempts", "WARNING", "Autenticação");
+    }
+    if (!userLimit.allowed && !(ip !== "sem-ip" && (await isKnownLoginIp(input.username, ip)))) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((userLimit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     }
     const account = await authenticateRestaurantAccount(input.username, input.password);
     if (!account) throw new TRPCError({ code: "UNAUTHORIZED", message: "Usuário ou senha inválidos." });
     clearRateLimit(rateLimitKey);
+    // Só devolve o que foi de fato contado: acima do limite nada foi somado.
+    if (userLimit.allowed) refundRateLimit(userKey);
+    if (ip !== "sem-ip") {
+      // Falhar em lembrar o endereço não pode impedir um login certo.
+      await rememberLoginIp({ userId: account.user.id, actorName: account.user.name ?? input.username, username: input.username, ip }).catch(() => console.warn("[login] Não foi possível registrar o endereço do login."));
+    }
     const token = await sdk.createSessionToken(account.user.openId, { name: account.user.name ?? account.credential.username });
     ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: SESSION_MAX_AGE_MS });
     return { name: account.user.name, role: account.user.role };
@@ -89,7 +111,7 @@ export const teamRouter = router({
       const changed = currentPermissions.length !== input.permissions.length || !input.permissions.every(area => currentPermissions.includes(area));
       if (changed) await assertFeatureAvailable("advanced_team");
     }
-    const result = await translateAccountErrors(() => updateRestaurantAccessAccount(input));
+    const result = await translateAccountErrors(() => updateRestaurantAccessAccount(input, ctx.user.id));
     await recordAccountAudit({
       actorUserId: ctx.user.id,
       actorName: ctx.user.name ?? ctx.user.openId,

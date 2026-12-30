@@ -4,6 +4,7 @@ import { z } from "zod";
 import { addonGroups, addonOptions, categories, products } from "../../../drizzle/schema";
 import { getDb } from "../../db";
 import { assertFeatureAvailable, restaurantProcedureFor, router } from "../../_core/trpc";
+import { MAX_IMAGE_UPLOAD_BASE64, MAX_IMAGE_UPLOAD_BYTES } from "../../../shared/const";
 import { assertRealImageMatchesDeclaredType, storagePut } from "../../storage";
 import { optionalId, sortOrder } from "./shared";
 
@@ -14,9 +15,9 @@ export const adminCatalogRouter = router({
     await db.update(products).set({ available: input.available, updatedAt: Date.now() }).where(eq(products.id, input.productId));
     return { success: true };
   }),
-  uploadProductImage: restaurantProcedureFor("catalog").input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]), dataBase64: z.string().min(8).max(29_000_000) })).mutation(async ({ input }) => {
+  uploadProductImage: restaurantProcedureFor("catalog").input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]), dataBase64: z.string().min(8).max(MAX_IMAGE_UPLOAD_BASE64) })).mutation(async ({ input }) => {
     const bytes = Buffer.from(input.dataBase64, "base64");
-    if (!bytes.length || bytes.length > 20_000_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 20 MB." });
+    if (!bytes.length || bytes.length > MAX_IMAGE_UPLOAD_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 20 MB." });
     await assertRealImageMatchesDeclaredType(bytes, input.contentType);
     const safeFilename = input.filename.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
     const stored = await storagePut(`catalog/product-images/${Date.now()}-${safeFilename}`, bytes, input.contentType);
@@ -126,9 +127,9 @@ export const adminCatalogRouter = router({
   // compartilhado) executa qualquer <script>/onload embutido como documento
   // — o navegador só desativa isso quando o SVG é carregado via <img>, não
   // quando é acessado como URL própria. Ver auditoria de segurança.
-  uploadCategoryImage: restaurantProcedureFor("catalog").input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(70_000_000) })).mutation(async ({ input }) => {
+  uploadCategoryImage: restaurantProcedureFor("catalog").input(z.object({ filename: z.string().min(1).max(160), contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), dataBase64: z.string().min(8).max(MAX_IMAGE_UPLOAD_BASE64) })).mutation(async ({ input }) => {
     const bytes = Buffer.from(input.dataBase64, "base64");
-    if (!bytes.length || bytes.length > 45_000_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 45 MB." });
+    if (!bytes.length || bytes.length > MAX_IMAGE_UPLOAD_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "Envie uma imagem de até 20 MB." });
     await assertRealImageMatchesDeclaredType(bytes, input.contentType);
     const safeFilename = input.filename.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
     const stored = await storagePut(`branding/categories/${Date.now()}-${safeFilename}`, bytes, input.contentType);

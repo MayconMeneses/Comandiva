@@ -24,11 +24,15 @@ export const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatusValue, OrderStatusVal
   PENDING: ["ACCEPTED", "CANCELLED"],
   ACCEPTED: ["PREPARING", "CANCELLED"],
   PREPARING: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP", "CANCELLED"],
-  OUT_FOR_DELIVERY: ["COMPLETED"],
-  READY_FOR_PICKUP: ["COMPLETED"],
+  OUT_FOR_DELIVERY: ["COMPLETED", "CANCELLED"],
+  READY_FOR_PICKUP: ["COMPLETED", "CANCELLED"],
   COMPLETED: [],
   CANCELLED: [],
 };
+
+/** A comida já saiu da cozinha: cancelar daqui só com o motivo escrito. */
+export const CANCEL_REASON_REQUIRED_FROM: readonly OrderStatusValue[] = ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"];
+export const MIN_CANCEL_REASON_LENGTH = 3;
 
 /**
  * Número curto que a TV da cozinha mostra e o cozinheiro digita no teclado.

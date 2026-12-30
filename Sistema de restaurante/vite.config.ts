@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { PWA_BRANDING } from "./pwa.config";
+import { CATALOG_RUNTIME_CACHING, PWA_BRANDING } from "./pwa.config";
 
 export default defineConfig({
   plugins: [
@@ -13,7 +13,11 @@ export default defineConfig({
       // Precacheia o app shell (JS/CSS/HTML já com hash do Vite) só —
       // fotos de produto (.jpg) ficam de fora de propósito, ver
       // `runtimeCaching` abaixo (cacheadas sob demanda, não no install).
-      registerType: "autoUpdate",
+      // A versão nova espera a pessoa tocar em "Atualizar" (components/UpdatePrompt.tsx): trocar o app por baixo de
+      // uma tela aberta deixa o código antigo pedindo arquivos que já saíram do cache.
+      registerType: "prompt",
+      // O registro é o de client/src/lib/registerServiceWorker.ts (main.tsx).
+      injectRegister: false,
       includeAssets: ["comandiva-icon.png"],
       manifest: {
         name: PWA_BRANDING.name,
@@ -42,7 +46,6 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: true,
         globPatterns: ["**/*.{js,css,html,svg,ico,png,woff2}"],
         // Chunks exclusivos de equipe (nunca carregados no load inicial de
         // "/", graças ao React.lazy em App.tsx) — sem isso, o precache do
@@ -68,31 +71,8 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
-          // --- Cardápio público (tRPC `catalog.*`) -----------------------
-          // O cliente tRPC (client/src/main.tsx, httpBatchLink) manda
-          // queries como GET, agrupando vários procedimentos na mesma URL
-          // (`/api/trpc/catalog.list,catalog.promotions?batch=1&...`). Só
-          // entra nesta regra quando TODOS os procedimentos do lote são do
-          // router "catalog" (menu, promoções, eventos, horários, config
-          // da loja) — dado público, seguro de servir com stale-enquanto-
-          // revalida pra abrir instantâneo mesmo em conexão ruim. Se
-          // qualquer outro procedimento aparecer misturado no mesmo lote,
-          // esta regra não bate e a regra "NetworkOnly" logo abaixo assume.
-          {
-            urlPattern: ({ url }) => {
-              if (!url.pathname.startsWith("/api/trpc/")) return false;
-              const batch = url.pathname.slice("/api/trpc/".length);
-              const procedures = batch.split(",");
-              return procedures.length > 0 && procedures.every(p => p.startsWith("catalog."));
-            },
-            handler: "StaleWhileRevalidate",
-            method: "GET",
-            options: {
-              cacheName: "mm-catalog-api",
-              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
+          // --- Cardápio público (tRPC `catalog.*`), ver pwa.config.ts ----
+          ...CATALOG_RUNTIME_CACHING,
           // --- Todo o resto da API — pedido, checkout, admin, painel ----
           // operacional, mesas, dados de cliente/LGPD, suporte. NUNCA
           // cacheado, nem como fallback offline: dado teimosamente sempre

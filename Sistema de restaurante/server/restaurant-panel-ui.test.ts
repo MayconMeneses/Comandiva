@@ -67,7 +67,9 @@ describe("operações do restaurante", () => {
     // 2026-12-22): o checkout cumprimenta, preenche o nome e pergunta se a
     // entrega é no mesmo endereço, sem consultar o servidor pelo telefone.
     expect(checkoutSource).toContain("Que bom te ver de novo");
-    expect(checkoutSource).toContain("Entregar no mesmo endereço de antes?");
+    // Decisão do dono: pergunta quem é antes de preencher qualquer dado salvo.
+    expect(checkoutSource).toContain('É você, <strong>{saved.name.split(" ")[0]}</strong>?');
+    expect(checkoutSource).not.toContain("if (saved) setName(saved.name)");
     expect(checkoutSource).toContain("loadSavedCustomer(normalizedPhone)");
     expect(checkoutSource).not.toContain("lookupByPhone");
   });

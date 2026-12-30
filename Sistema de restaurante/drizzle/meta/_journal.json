@@ -351,6 +351,13 @@
       "when": 1797983456175,
       "tag": "0049_kitchen_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "5",
+      "when": 1798521112611,
+      "tag": "0050_orders_customer_index",
+      "breakpoints": true
     }
   ]
 }

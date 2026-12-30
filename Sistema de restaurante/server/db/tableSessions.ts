@@ -51,17 +51,20 @@ export async function getOrOpenSessionForTable(tableId: number, partySize?: numb
   // mesma mesa) liam "nenhuma comanda aberta" ao mesmo tempo e as duas
   // inseriam uma comanda nova, dividindo os pedidos entre duas comandas —
   // uma delas ficava órfã, nunca fechada/cobrada (ver auditoria Fase 4).
-  return db.transaction(async tx => {
-    await lockTableRow(tx, tableId);
-    const existing = await findOpenSessionForTable(tableId, tx);
-    if (existing) return existing;
-    const now = Date.now();
-    const result = await tx.insert(tableSessions).values({ tableId, status: "OPEN", partySize: partySize ?? null, openedAt: now, createdAt: now, updatedAt: now });
-    const sessionId = Number(result[0].insertId);
-    await tx.update(restaurantTables).set({ status: "OCCUPIED", updatedAt: now }).where(and(eq(restaurantTables.id, tableId), eq(restaurantTables.status, "FREE")));
-    const [session] = await tx.select().from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
-    return session!;
-  });
+  return db.transaction(tx => getOrOpenSessionInTx(tx, tableId, partySize));
+}
+
+/** Mesma regra, dentro de uma transação já aberta: a mesa fica travada até o commit dela, então o que for gravado na comanda não concorre com o fechamento. */
+export async function getOrOpenSessionInTx(tx: DbOrTx, tableId: number, partySize?: number) {
+  await lockTableRow(tx, tableId);
+  const existing = await findOpenSessionForTable(tableId, tx);
+  if (existing) return existing;
+  const now = Date.now();
+  const result = await tx.insert(tableSessions).values({ tableId, status: "OPEN", partySize: partySize ?? null, openedAt: now, createdAt: now, updatedAt: now });
+  const sessionId = Number(result[0].insertId);
+  await tx.update(restaurantTables).set({ status: "OCCUPIED", updatedAt: now }).where(and(eq(restaurantTables.id, tableId), eq(restaurantTables.status, "FREE")));
+  const [session] = await tx.select().from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
+  return session!;
 }
 
 /** Aceita `conn` opcional (ex.: um `tx` já aberto por closeTableSession) pra poder ler dentro da mesma transação que travou a mesa — mesmo motivo de getOrderWithDetails (server/db/orders.ts). Sem passar nada, comportamento igual a sempre. */

@@ -52,11 +52,21 @@ describe("saveCustomerProfile — corrida de criação por telefone (ER_DUP_ENTR
     const db = dbStub();
     mocks.getDb.mockResolvedValue(db);
 
-    const result = await saveCustomerProfile({ phone: "85999991234", name: "Cliente Novo" });
+    const result = await saveCustomerProfile({ phone: "85999991234", name: "Cliente Novo", overwrite: true });
 
     expect(result).toMatchObject({ id: 42 });
     // Reaproveitou o registro do vencedor da corrida (update, não insert de novo).
     expect(db.updateSet).toHaveBeenCalledWith(expect.objectContaining({ name: "Cliente Novo" }));
+  });
+
+  it("sem permissão para alterar, a corrida só reaproveita o cadastro, sem sobrescrever o nome", async () => {
+    const db = dbStub();
+    mocks.getDb.mockResolvedValue(db);
+
+    const result = await saveCustomerProfile({ phone: "85999991234", name: "Cliente Novo" });
+
+    expect(result).toMatchObject({ id: 42, name: "Quem Chegou Primeiro" });
+    expect(db.updateSet).not.toHaveBeenCalled();
   });
 
   it("um erro de banco que NÃO é ER_DUP_ENTRY continua propagando normalmente (não vira reaproveitamento silencioso de qualquer falha)", async () => {

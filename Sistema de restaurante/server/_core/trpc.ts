@@ -4,6 +4,7 @@ import superjson from "superjson";
 import { ZodError } from "zod";
 import { getStaffPermissionsByUserId } from "../db/users";
 import { sendOwnerAlert } from "./alerts";
+import { redactSecrets } from "./redactSecrets";
 import type { TrpcContext } from "./context";
 import { getLicenseSnapshot, type FeatureId } from "./license";
 import { registerSupportWriteOrThrow } from "./supportWrite";
@@ -48,7 +49,10 @@ export function alertOnUnintentionalInternalError(error: { code: string; cause?:
   // aqui e mantém a mensagem curada normalmente.
   const isUnintentionalInternalError = error.code === "INTERNAL_SERVER_ERROR" && error.cause instanceof Error && !(error.cause instanceof ZodError);
   if (isUnintentionalInternalError) {
-    console.error("[trpc] Erro interno não tratado:", error.cause);
+    // Nunca o objeto do erro: o do Drizzle carrega os valores da consulta (no
+    // order.track, o telefone do cliente). Só o texto sem os valores e o código do banco.
+    const cause = error.cause as Error & { cause?: { code?: string } };
+    console.error("[trpc] Erro interno não tratado:", redactSecrets(cause.stack ?? cause.message), cause.cause?.code ?? "");
     // Mesmo canal (Telegram/e-mail/webhook) já usado pra uncaughtException —
     // aqui é o caso "menor" (um endpoint falhou, servidor continua de pé),
     // por isso kind próprio ("trpcInternalError") com seu próprio throttle

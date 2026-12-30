@@ -211,7 +211,9 @@ export async function getRevenueTrend(granularity: RevenueTrendGranularity, now:
 export async function markOrderPaymentPaidByPublicCode(publicCode: string, providerReference: string, dbOrTx?: DbOrTx, expected?: { amountCents: number; currency?: string | null }) {
   const db = dbOrTx ?? (await getDb());
   if (!db) throw new Error("Banco de dados indisponível");
-  const [order] = await db.select().from(orders).where(eq(orders.publicCode, publicCode)).limit(1);
+  // Pedido travado: um cancelamento simultâneo (updateOrderStatus) não passa
+  // entre a leitura do status e o alerta de estorno.
+  const [order] = await db.select().from(orders).where(eq(orders.publicCode, publicCode)).limit(1).for("update");
   if (!order) return { found: false as const };
   // Defesa em profundidade (auditoria 2026-10-10): o gateway diz que X foi
   // pago — só aceita como pagamento DESTE pedido se o valor e a moeda baterem
@@ -221,17 +223,26 @@ export async function markOrderPaymentPaidByPublicCode(publicCode: string, provi
     return { found: true as const, orderId: order.id, mismatch: true as const };
   }
   const now = Date.now();
-  // Nunca resgata um pagamento já estornado/cancelado de volta pra PAID — o
-  // Mercado Pago pode reentregar uma notificação antiga (reenvio manual pelo
-  // painel dele, ou o at-least-once normal de webhook) bem depois de um
-  // estorno já ter sido registrado por fora; sem esse filtro, isso desfazia
-  // silenciosamente o estorno e deixava refundedAt/refundReason inconsistentes.
-  await db.update(payments).set({ status: "PAID", providerReference, paidAt: now, updatedAt: now }).where(and(eq(payments.orderId, order.id), notInArray(payments.status, ["REFUNDED", "CANCELLED"])));
-  // Se o pagamento do pedido está CANCELLED, a confirmação acima foi
-  // descartada: o gateway cobrou o cliente de um pedido cancelado e a equipe
-  // precisa estornar. Alerta curto, só com o número do pedido (sem dados pessoais).
-  const [discarded] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.orderId, order.id), eq(payments.status, "CANCELLED"))).limit(1);
-  if (discarded) {
+  const [payment] = await db.select().from(payments).where(eq(payments.orderId, order.id)).limit(1).for("update");
+  // Já havia um pagamento aprovado e chegou OUTRO (outra referência): o cliente
+  // pagou duas vezes. A linha guarda o primeiro — só o estorno dele conta como
+  // estorno do pedido — e o dono é avisado pra devolver o segundo. Pago sem
+  // referência é o que a equipe recebeu por fora (ver registerPaymentReceived).
+  if (payment && payment.providerReference !== providerReference && (payment.status === "PAID" || payment.status === "REFUNDED")) {
+    const previous = payment.providerReference ? `do ${payment.providerReference} já registrado` : "do valor recebido por fora, já registrado pela equipe";
+    void sendOwnerAlert("Segundo pagamento aprovado no mesmo pedido", `O pedido #${order.id} recebeu o pagamento ${providerReference}, além ${previous}. Confira no painel do gateway e devolva o valor cobrado a mais.`, `secondPayment-${providerReference}`, undefined, "Pagamento de pedido (webhook)");
+    return { found: true as const, orderId: order.id };
+  }
+  // Nunca resgata um pagamento já estornado de volta pra PAID — o Mercado Pago
+  // pode reentregar uma notificação antiga (reenvio manual pelo painel dele, ou
+  // o at-least-once normal de webhook) bem depois do estorno registrado; sem
+  // esse filtro, o estorno era desfeito e refundedAt/refundReason ficavam
+  // inconsistentes. CANCELLED, ao contrário, é atualizado: o dinheiro entrou, e
+  // a equipe só consegue registrar o estorno de um pagamento PAID.
+  await db.update(payments).set({ status: "PAID", providerReference, paidAt: now, updatedAt: now }).where(and(eq(payments.orderId, order.id), notInArray(payments.status, ["REFUNDED"])));
+  // Quem diz se o pedido foi cancelado é o próprio pedido, não o pagamento.
+  // Alerta curto, só com o número do pedido (sem dados pessoais).
+  if (order.status === "CANCELLED" && payment?.status !== "REFUNDED") {
     void sendOwnerAlert("Pagamento recebido em pedido cancelado", `O gateway confirmou pagamento do pedido #${order.id}, que está cancelado. Estorne o valor.`, `paidCancelledOrder-${order.id}`, undefined, "Pagamento de pedido (webhook)");
   }
   if (order.paymentStatus !== "PAID") {
@@ -264,7 +275,19 @@ export async function markOrderPaymentFailedByPublicCode(publicCode: string, pro
   // Estorno é a ÚNICA notificação que parte de um pagamento PAID (PAID→REFUNDED):
   // antes o filtro excluía PAID também pro estorno, então um estorno/chargeback
   // avisado pelo Mercado Pago nunca era aplicado (auditoria 2026-10-10).
-  const blockedStatuses: Array<"PAID" | "REFUNDED"> = status === "REFUNDED" ? ["REFUNDED"] : ["PAID", "REFUNDED"];
+  const blockedStatuses: Array<"PAID" | "REFUNDED" | "CANCELLED"> = status === "REFUNDED" ? ["REFUNDED"] : ["PAID", "REFUNDED"];
+  // CANCELLED é definitivo e vem só do cancelamento do pedido: um aviso sobre
+  // uma tentativa não cancela pedido vivo, nem reabre o de um pedido cancelado.
+  if (status === "CANCELLED" && order.status !== "CANCELLED") return { found: true as const, orderId: order.id };
+  // Aviso sobre uma cobrança que não é a atual (um Pix antigo que venceu, o
+  // estorno do pagamento em duplicidade) não diz nada sobre o pedido. Pago sem
+  // referência foi recebido por fora: nenhum aviso do gateway é sobre ele.
+  const [payment] = await db.select().from(payments).where(eq(payments.orderId, order.id)).limit(1).for("update");
+  if (payment && payment.providerReference !== providerReference && (payment.providerReference || payment.status === "PAID")) {
+    console.warn(`[payments] Aviso ${status} do pagamento ${providerReference} ignorado: a cobrança atual do pedido #${order.id} é ${payment.providerReference ?? "um recebimento por fora"}.`);
+    return { found: true as const, orderId: order.id };
+  }
+  if (order.status === "CANCELLED" && status !== "REFUNDED") blockedStatuses.push("CANCELLED");
   await db.update(payments).set(updates).where(and(eq(payments.orderId, order.id), notInArray(payments.status, blockedStatuses)));
   return { found: true as const, orderId: order.id };
 }
@@ -276,14 +299,17 @@ export async function markOrderPaymentFailedByPublicCode(publicCode: string, pro
  * no cliente a partir do copia-e-cola, não guardamos a imagem base64 do
  * gateway (evita inchar o banco com uma imagem que só serve por algumas
  * horas). `providerReference` é o id do pagamento no gateway — mesmo campo
- * que createCardPayment/webhook já usam pra cartão.
+ * que createCardPayment/webhook já usam pra cartão. A cobrança nova volta o
+ * pagamento a PENDING (o anterior podia estar EXPIRED); pago ou estornado não
+ * é tocado.
  */
 export async function savePixChargeForOrder(orderId: number, charge: { providerReference: string; pixCopyPaste: string; expiresAt: number }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   await db.update(payments).set({
+    status: "PENDING",
     providerReference: charge.providerReference,
     metadata: JSON.stringify({ pixCopyPaste: charge.pixCopyPaste, pixExpiresAt: charge.expiresAt }),
     updatedAt: Date.now(),
-  }).where(eq(payments.orderId, orderId));
+  }).where(and(eq(payments.orderId, orderId), notInArray(payments.status, ["PAID", "REFUNDED"])));
 }

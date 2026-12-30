@@ -8,6 +8,7 @@ import { OfflineSnapshotBanner } from "@/components/OfflineSnapshotBanner";
 import { KitchenCard, type KitchenOrder } from "@/components/kitchen/KitchenCard";
 import { KitchenIndicators } from "@/components/kitchen/KitchenIndicators";
 import { KitchenKeypadBar } from "@/components/kitchen/KitchenKeypadBar";
+import { QueueRefreshError, QueueUnavailable } from "@/components/QueueStatus";
 import { useKitchenKeypad } from "@/hooks/useKitchenKeypad";
 import { useKitchenReady } from "@/hooks/useKitchenReady";
 import { useNewIdAlert } from "@/hooks/useNewIdAlert";
@@ -69,9 +70,10 @@ export default function Kitchen() {
     <header className="border-b border-[#3e3025] bg-[#17120e] text-[#fffaf3]"><div className="page-shell flex min-h-16 flex-wrap items-center justify-between gap-3 py-3"><button onClick={() => setLocation("/")} className="flex items-center gap-2 font-display text-xl font-bold"><img src={settings.data?.logoUrl || "/comandiva-icon.png"} alt="Logotipo Comandiva" className="h-9 w-9 shrink-0 object-contain" />Cozinha</button><div className="flex flex-wrap items-center gap-2"><span className="hidden text-xs text-[#d6c5af] sm:block">Operador: {user?.name}</span><SoundToggle /><Button variant="outline" aria-pressed={touchMode} onClick={toggleTouchMode} className="h-9 rounded-lg border-[#665442] bg-transparent text-xs text-[#fffaf3] hover:bg-[#30241d] hover:text-white">{touchMode ? "Ocultar toque" : "Usar toque"}</Button><Button variant="outline" onClick={() => setLocation("/painel-pedidos")} className="h-9 rounded-lg border-[#665442] bg-transparent text-xs text-[#fffaf3] hover:bg-[#30241d] hover:text-white">Painel de pedidos</Button><Button variant="outline" onClick={logout} className="h-9 rounded-lg border-[#665442] bg-transparent px-3 text-xs text-[#fffaf3] hover:bg-[#30241d] hover:text-white"><LogOut className="h-3.5 w-3.5" /><span className="sr-only">Sair</span></Button></div></div></header>
     <main className="px-4 pb-28 pt-6 sm:px-6">
       {locked ? <LockedFeatureFullPage requiredPlanName={locked.requiredPlanName} featureId="kitchen" /> : <>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="font-display text-3xl font-bold">Fila da cozinha <span className="font-sans text-base font-normal text-muted-foreground">do mais antigo para o mais novo</span></h1><KitchenIndicators queue={queue} /></div>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="font-display text-3xl font-bold">Fila da cozinha <span className="font-sans text-base font-normal text-muted-foreground">do mais antigo para o mais novo</span></h1>{snapshot.data ? <KitchenIndicators queue={queue} /> : null}</div>
         <CancelledOrdersNotice orders={cancellations.filter(order => !dismissedIds.includes(order.id))} onDismiss={orderId => setDismissedIds(current => [...current, orderId])} />
-        {snapshot.error ? <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"><p className="font-semibold">Não foi possível carregar a fila.</p><p className="mt-1">{snapshot.error.message}</p></div>
+        {snapshot.data && snapshot.error ? <QueueRefreshError error={snapshot.error} updatedAt={snapshot.updatedAt} /> : null}
+        {!snapshot.data ? <QueueUnavailable subject="a fila" error={snapshot.error} isOffline={snapshot.isOffline} />
           : queue.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{queue.map(order => <KitchenCard key={order.id} order={order} isNew={newOrderIds.has(order.id)} onReady={touchMode ? ready.markOrder : undefined} />)}</div>
           : <div className="rounded-3xl border border-dashed border-[#d9cdbc] bg-[#fffdfa] p-12 text-center"><ShoppingBag className="mx-auto h-9 w-9 text-[#b89e7a]" /><h2 className="mt-4 font-display text-2xl font-bold">Nenhum pedido na fila agora.</h2><p className="mt-2 text-sm text-muted-foreground">Assim que um pedido for aceito, ele aparece aqui.</p></div>}
         <KitchenKeypadBar typed={typed} queue={queue} feedback={ready.feedback} onUndo={touchMode ? ready.undoLast : undefined} />

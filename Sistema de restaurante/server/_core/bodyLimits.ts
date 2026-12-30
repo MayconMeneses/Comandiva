@@ -15,7 +15,8 @@ import { verifySupportSessionToken } from "./supportSession";
  * e mesmo assim só para quem já está logado (equipe/admin ou Modo Suporte).
  */
 export const DEFAULT_BODY_LIMIT = "1mb";
-export const UPLOAD_BODY_LIMIT = "150mb";
+// Uma imagem no teto (MAX_IMAGE_UPLOAD_BYTES) vira ~27 MB em base64; sobra para o resto do JSON.
+export const UPLOAD_BODY_LIMIT = "30mb";
 
 // Os uploads são mutations tRPC cujo nome começa com "upload" (uploadLogo,
 // uploadProductImage, uploadEventImage...). O tRPC em batch junta vários nomes

@@ -2,16 +2,18 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
-import { sql } from "drizzle-orm";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
+import { TRPC_MAX_BATCH_SIZE } from "./trpcLimits";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { sendOwnerAlert } from "./alerts";
 import { registerMercadoPagoWebhook } from "../payments/webhooks/mercadopago";
 import { registerLicenseRefreshWebhook } from "./licenseRefreshWebhook";
 import { ENV } from "./env";
-import { getDb } from "../db/client";
+import { createReadinessHandler } from "./readiness";
+import { createShutdownHandler } from "./shutdown";
+import { closeDb } from "../db/client";
 import { ensureStorageReady } from "../storage";
 import { configureTrustProxy } from "./trustProxy";
 import { registerBodyParsers } from "./bodyLimits";
@@ -162,20 +164,7 @@ async function startServer() {
   // Readiness real: confirma que o banco responde antes de dizer "pronto"
   // (diferente do /healthz, que é deliberadamente cego a isso). Timeout curto
   // pra não deixar o healthcheck do Docker travado esperando uma conexão presa.
-  app.get("/readyz", async (_req, res) => {
-    try {
-      const db = await getDb();
-      if (!db) throw new Error("Banco de dados não conectado");
-      await Promise.race([
-        db.execute(sql`SELECT 1`),
-        new Promise((_resolve, reject) => setTimeout(() => reject(new Error("Timeout ao consultar o banco")), 2000)),
-      ]);
-      res.status(200).json({ ok: true });
-    } catch (error) {
-      console.warn("[readyz] Banco de dados indisponível:", error);
-      res.status(503).json({ ok: false });
-    }
-  });
+  app.get("/readyz", createReadinessHandler());
   // Sem autenticação, de propósito (mesmo raciocínio do /healthz) — só
   // identifica qual código está rodando, não expõe nenhum dado do restaurante.
   app.get("/version", (_req, res) => {
@@ -195,6 +184,7 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      maxBatchSize: TRPC_MAX_BATCH_SIZE,
     })
   );
   // development mode uses Vite, production mode uses static files
@@ -210,6 +200,10 @@ async function startServer() {
   if (port !== preferredPort) {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
+
+  const shutdown = createShutdownHandler(server, closeDb);
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);

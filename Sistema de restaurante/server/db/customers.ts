@@ -1,5 +1,6 @@
-import { and, desc, eq } from "drizzle-orm";
-import { customerAddresses, customerChangeLogs, customers, orders } from "../../drizzle/schema";
+import { and, desc, eq, gte, inArray, isNotNull, notInArray, or } from "drizzle-orm";
+import { customerAddresses, customerChangeLogs, customers, orderChangeLogs, orderItems, orders, payments, phoneVerificationCodes, printJobs, tableReservations } from "../../drizzle/schema";
+import { storageDeletePrefix } from "../storage";
 import { getDb } from "./client";
 
 /**
@@ -14,16 +15,67 @@ import { getDb } from "./client";
 export async function anonymizeCustomer(customerId: number) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
-  const anonPhone = `anon-${customerId}`;
+  const [customer] = await db.select({ phone: customers.phone }).from(customers).where(eq(customers.id, customerId)).limit(1);
+  if (customer) await erasePersonalData(customer.phone, customerId);
+}
+
+/** Telefone sem cadastro de cliente ainda pode ter reserva, pedido ou código SMS guardado. */
+export async function erasePhoneData(phone: string) {
+  await erasePersonalData(phone);
+}
+
+/**
+ * Pedido ainda sendo preparado ou entregue: apagar o endereço agora deixaria a
+ * entrega sem destino. Parado há mais de um dia não conta — um pedido esquecido
+ * aberto não pode impedir a exclusão para sempre.
+ */
+export async function hasOrderInProgress(phone: string, customerId?: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const [row] = await db.select({ id: orders.id }).from(orders).where(and(
+    ownOrdersOf(phone, customerId),
+    notInArray(orders.status, ["COMPLETED", "CANCELLED"]),
+    gte(orders.updatedAt, Date.now() - 24 * 60 * 60 * 1000),
+  )).limit(1);
+  return Boolean(row);
+}
+
+const ownOrdersOf = (phone: string, customerId?: number) => or(eq(orders.customerPhone, phone), customerId ? eq(orders.customerId, customerId) : undefined);
+
+async function erasePersonalData(phone: string, customerId?: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const anonPhone = customerId ? `anon-${customerId}` : "removido";
   const now = Date.now();
-  // As 4 escritas numa transação só — uma falha no meio deixando só o
+  const orderIds = (await db.select({ id: orders.id }).from(orders).where(ownOrdersOf(phone, customerId))).map(row => row.id);
+
+  // Os arquivos saem ANTES do banco: o storage não entra na transação, e se ele
+  // falhar nada é alterado e o pedido de exclusão pode ser repetido (depois do
+  // banco, o arquivo ficaria órfão e ninguém saberia que ele existe).
+  if (orderIds.length) {
+    const attached = await db.select({ id: orders.id }).from(orders).where(and(inArray(orders.id, orderIds), isNotNull(orders.adminAttachmentUrl)));
+    const logged = await db.select({ id: orderChangeLogs.orderId }).from(orderChangeLogs).where(and(inArray(orderChangeLogs.orderId, orderIds), eq(orderChangeLogs.changeType, "ATTACHMENT_UPDATED")));
+    for (const orderId of new Set([...attached, ...logged].map(row => row.id))) await storageDeletePrefix(`orders/${orderId}/`);
+  }
+
+  // Todas as escritas numa transação só — uma falha no meio deixando só o
   // `customers` anonimizado, mas os `orders` antigos ainda com nome/telefone/
   // endereço reais, seria justamente o cenário que essa função existe pra
   // evitar (exclusão LGPD "completa" que na prática ficou pela metade).
   await db.transaction(async tx => {
-    await tx.update(customers).set({ name: "Cliente removido", phone: anonPhone, phoneVerifiedAt: null, updatedAt: now }).where(eq(customers.id, customerId));
-    await tx.delete(customerAddresses).where(eq(customerAddresses.customerId, customerId));
-    await tx.delete(customerChangeLogs).where(eq(customerChangeLogs.customerId, customerId));
+    if (customerId) {
+      await tx.update(customers).set({ name: "Cliente removido", phone: anonPhone, phoneVerifiedAt: null, updatedAt: now }).where(eq(customers.id, customerId));
+      await tx.delete(customerAddresses).where(eq(customerAddresses.customerId, customerId));
+      await tx.delete(customerChangeLogs).where(eq(customerChangeLogs.customerId, customerId));
+    }
+    await tx.update(tableReservations).set({ customerName: "Cliente removido", customerPhone: anonPhone, notes: null, updatedAt: now }).where(eq(tableReservations.customerPhone, phone));
+    await tx.delete(phoneVerificationCodes).where(eq(phoneVerificationCodes.phone, phone));
+    if (!orderIds.length) return;
+    // A comanda na fila de impressão é uma cópia inteira do pedido (nome, telefone, endereço).
+    await tx.delete(printJobs).where(inArray(printJobs.orderId, orderIds));
+    // Texto livre pode citar o cliente; valores, datas e situação ficam.
+    await tx.update(orderItems).set({ note: null }).where(inArray(orderItems.orderId, orderIds));
+    await tx.update(payments).set({ refundReason: null, updatedAt: now }).where(and(inArray(payments.orderId, orderIds), isNotNull(payments.refundReason)));
     await tx
       .update(orders)
       .set({
@@ -39,9 +91,11 @@ export async function anonymizeCustomer(customerId: number) {
         deliveryCity: null,
         deliveryState: null,
         deliveryReference: null,
+        adminAttachmentUrl: null,
+        adminAttachmentLabel: null,
         updatedAt: now,
       })
-      .where(eq(orders.customerId, customerId));
+      .where(inArray(orders.id, orderIds));
   });
 }
 
@@ -58,7 +112,30 @@ export async function getCustomerByPhone(phone: string) {
   return { ...customer, addresses };
 }
 
+/**
+ * O aparelho prova que o telefone é dele com o código de um pedido anterior já
+ * CONCLUÍDO. Só ter um código não basta: qualquer um faz um pedido falso com o
+ * telefone de outra pessoa e recebe o código dele.
+ */
+export async function hasCompletedOrderWithCode(phone: string, codes: string[]) {
+  if (!codes.length) return false;
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const [order] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.customerPhone, phone), eq(orders.status, "COMPLETED"), inArray(orders.publicCode, codes)))
+    .limit(1);
+  return Boolean(order);
+}
+
+/**
+ * Cria o cliente; um cadastro que já existe só muda com `overwrite` (equipe
+ * logada ou aparelho que provou ser o dono). O nome e o endereço de cada pedido
+ * ficam gravados no próprio pedido, não dependem deste cadastro.
+ */
 export async function saveCustomerProfile(input: {
+  overwrite?: boolean;
   phone: string;
   name: string;
   address?: {
@@ -78,6 +155,7 @@ export async function saveCustomerProfile(input: {
   const found = await getCustomerByPhone(input.phone);
   let customerId: number;
   if (found) {
+    if (!input.overwrite) return found;
     customerId = found.id;
     await db.update(customers).set({ name: input.name, updatedAt: now }).where(eq(customers.id, customerId));
     await db.insert(customerChangeLogs).values({
@@ -112,6 +190,7 @@ export async function saveCustomerProfile(input: {
       if (errorCode !== "ER_DUP_ENTRY") throw error;
       const raceWinner = await getCustomerByPhone(input.phone);
       if (!raceWinner) throw error;
+      if (!input.overwrite) return raceWinner;
       customerId = raceWinner.id;
       await db.update(customers).set({ name: input.name, updatedAt: now }).where(eq(customers.id, customerId));
     }

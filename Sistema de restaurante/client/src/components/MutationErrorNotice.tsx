@@ -4,5 +4,5 @@ import { mutationErrorMessage } from "@/lib/mutationErrorMessage";
 export function MutationErrorNotice({ error, className }: { error: unknown; className?: string }) {
   const message = mutationErrorMessage(error);
   if (!message) return null;
-  return <p className={className}>{message}</p>;
+  return <p role="alert" className={className}>{message}</p>;
 }

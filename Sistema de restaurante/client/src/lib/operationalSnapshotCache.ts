@@ -43,7 +43,11 @@ export async function loadOperationalSnapshot(now: number = Date.now()): Promise
   try {
     const stored = await get<StoredSnapshot>(KEY);
     if (!stored) return null;
-    if (now - stored.savedAt > OPERATIONAL_SNAPSHOT_MAX_AGE_MS) return null;
+    // Vencido não é só ignorado: tem nome/telefone de cliente, sai do aparelho.
+    if (now - stored.savedAt > OPERATIONAL_SNAPSHOT_MAX_AGE_MS) {
+      await del(KEY);
+      return null;
+    }
     return stored;
   } catch {
     return null;

@@ -18,7 +18,7 @@ import {
 } from "../../drizzle/schema";
 import { addressMatchesRoute, calculateCartTotal, formatCurrency, isCategoryCurrentlyAvailable } from "../../shared/orderDomain";
 import { CURRENT_TERMS_VERSION } from "../../shared/legal";
-import { getActiveOrdersByPhone, getDb, getOrderByTrackingCode, getStoreSettings, saveCustomerProfile, savePixChargeForOrder, type DbOrTx } from "../db";
+import { getActiveOrdersByPhone, getDb, getOrderByTrackingCode, getStoreSettings, hasCompletedOrderWithCode, saveCustomerProfile, savePixChargeForOrder, type DbOrTx } from "../db";
 import { getActiveGatewayAndProvider, PaymentConfigError } from "../payments/paymentService";
 import { ENV } from "../_core/env";
 import { withoutPixFields } from "../_core/publicSettings";
@@ -29,12 +29,15 @@ import { addressSchema, phoneSchema, safeText } from "./customer";
 const itemSchema = z.object({
   productId: z.number().int().positive(),
   quantity: z.number().int().min(1).max(20),
-  addonOptionIds: z.array(z.number().int().positive()).default([]),
+  addonOptionIds: z.array(z.number().int().positive()).max(30, "Adicionais demais em um item.").default([]),
   note: safeText(z.string().max(500)).optional(),
 });
 
+// Teto por pedido: cada linha vira consultas e gravações no banco.
+export const orderItemsSchema = <T extends z.ZodTypeAny>(item: T) => z.array(item).min(1, "Adicione pelo menos um item ao pedido.").max(50, "Um pedido aceita no máximo 50 itens diferentes.");
+
 const checkoutSchema = z.object({
-  items: z.array(itemSchema).min(1, "Adicione pelo menos um item ao pedido."),
+  items: orderItemsSchema(itemSchema),
   fulfillmentType: z.enum(["DELIVERY", "PICKUP"]),
   paymentMethod: z.enum(["PIX", "CASH", "CARD_ON_DELIVERY", "CARD_ONLINE"]),
   customer: z.object({
@@ -49,6 +52,9 @@ const checkoutSchema = z.object({
   // handler abaixo) — um cliente anônimo não consegue se marcar como
   // "pedido de balcão" só por mandar esse campo no corpo da requisição.
   origin: z.enum(["SITE", "BALCAO"]).optional(),
+  // Códigos de pedidos que este aparelho já fez com o mesmo telefone: sem um
+  // deles (ou login da equipe) o pedido não altera o cadastro existente.
+  ownerProofCodes: z.array(z.string().min(4).max(16)).max(20).optional(),
   // Chave de idempotência gerada pelo cliente (client/src/lib/randomId.ts) —
   // ver comentário em insertPricedOrder. Não usa .uuid() estrito de
   // propósito: o fallback sem crypto.randomUUID (contexto HTTP sem TLS) não
@@ -118,6 +124,9 @@ export async function priceOrder(input: { items: CheckoutInput["items"]; fulfill
   const productCategoryIds = Array.from(new Set(productRows.map(product => product.categoryId)));
   const productCategories = await db.select().from(categories).where(inArray(categories.id, productCategoryIds));
   const categoriesById = new Map(productCategories.map(category => [category.id, category]));
+  // Categoria desativada some do cardápio; o item dela também não pode ser pedido.
+  const inactive = productRows.find(product => categoriesById.get(product.categoryId)?.active === false);
+  if (inactive) throw new TRPCError({ code: "BAD_REQUEST", message: `${inactive.name} está indisponível no momento.` });
   const outOfWindow = productRows.find(product => {
     const category = categoriesById.get(product.categoryId);
     return category ? !isCategoryCurrentlyAvailable(category, settings) : false;
@@ -335,7 +344,10 @@ async function assertPaymentMethodAvailable(method: "PIX" | "CASH" | "CARD_ON_DE
 }
 
 export const orderRouter = router({
-  preview: publicProcedure.input(z.object({ items: z.array(itemSchema).min(1), fulfillmentType: z.enum(["DELIVERY", "PICKUP"]), deliveryRouteId: z.number().int().positive().optional() })).query(async ({ input }) => {
+  preview: publicProcedure.input(z.object({ items: orderItemsSchema(itemSchema), fulfillmentType: z.enum(["DELIVERY", "PICKUP"]), deliveryRouteId: z.number().int().positive().optional() })).query(async ({ input, ctx }) => {
+    // Recalcula a cada mudança na sacola e vários clientes dividem o IP do wifi: limite alto.
+    const limit = checkRateLimit(`order-preview:${ctx.req.ip}`, { maxAttempts: 600 });
+    if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas consultas de preço. Aguarde alguns minutos." });
     const priced = await priceOrder(input);
     return {
       ...priced,
@@ -368,7 +380,8 @@ export const orderRouter = router({
     }
     const isStaff = ctx.user?.role === "admin" || ctx.user?.role === "staff";
     const origin = input.origin === "BALCAO" && isStaff ? "BALCAO" as const : "SITE" as const;
-    const customer = await saveCustomerProfile({ phone: input.customer.phone, name: input.customer.name, address: input.address });
+    const overwrite = isStaff || (input.ownerProofCodes?.length ? await hasCompletedOrderWithCode(input.customer.phone, input.ownerProofCodes) : false);
+    const customer = await saveCustomerProfile({ phone: input.customer.phone, name: input.customer.name, address: input.address, overwrite });
     if (!customer) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Não foi possível registrar o cliente." });
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
@@ -386,8 +399,9 @@ export const orderRouter = router({
         origin,
         paymentMethod: input.paymentMethod,
         customerId: customer.id,
-        customerName: customer.name,
-        customerPhone: customer.phone,
+        // O que foi digitado neste pedido, não o que está no cadastro.
+        customerName: input.customer.name,
+        customerPhone: input.customer.phone,
         changeForCents: input.changeForCents,
         customerNote: input.customerNote,
         address: input.address,
@@ -419,13 +433,57 @@ export const orderRouter = router({
   // andamento agora (e quanto está gastando), sem punir o cliente que fica
   // com a própria página de acompanhamento aberta (ela consulta o mesmo
   // telefone automaticamente a cada 15s).
-  track: publicProcedure.input(z.object({ phone: phoneSchema })).query(async ({ input, ctx }) => {
+  // Telefone não é segredo: só com ele sai apenas o andamento. O detalhe
+  // (itens, valores, pagamento, Pix) exige o publicCode do pedido, que o
+  // aparelho que fez o pedido guarda e manda em `codes`.
+  track: publicProcedure.input(z.object({ phone: phoneSchema, codes: z.array(z.string().min(4).max(16)).max(20).optional() })).query(async ({ input, ctx }) => {
     const limit = checkDistinctRateLimit(`order-track:${ctx.req.ip}`, input.phone, 20);
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas consultas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
+    // Também limita quantos códigos diferentes um IP tenta (chute de publicCode).
+    for (const code of input.codes ?? []) {
+      if (!checkDistinctRateLimit(`order-track-code:${ctx.req.ip}`, code, 200).allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitas consultas. Aguarde alguns minutos." });
+    }
     const orders = await getActiveOrdersByPhone(input.phone);
     if (!orders.length) throw new TRPCError({ code: "NOT_FOUND", message: "Não encontramos pedido em andamento para este telefone." });
-    const staticPix = orders.some(order => order.paymentMethod === "PIX" && order.payment?.status === "PENDING") ? await getStaticPix() : null;
+    const codes = new Set(input.codes ?? []);
+    const owned = orders.filter(order => codes.has(order.publicCode));
+    const staticPix = owned.some(order => order.paymentMethod === "PIX" && order.payment?.status === "PENDING") ? await getStaticPix() : null;
+    // Cobrança automática que venceu (pelo aviso do gateway ou pelo relógio):
+    // o cliente pode gerar outra, desde que o gateway ainda faça Pix.
+    const hasExpiredPixCharge = (order: (typeof orders)[number]) => {
+      if (order.paymentMethod !== "PIX" || (order.payment?.status !== "PENDING" && order.payment?.status !== "EXPIRED") || !order.payment.metadata) return false;
+      try {
+        const saved = JSON.parse(order.payment.metadata) as { pixExpiresAt?: number };
+        return Boolean(saved.pixExpiresAt) && (order.payment.status === "EXPIRED" || saved.pixExpiresAt! <= Date.now());
+      } catch {
+        return false;
+      }
+    };
+    // Pedido em Pix que ficou sem cobrança nenhuma (reenvio pela faixa, falha no
+    // checkout) e sem chave cadastrada: também precisa gerar uma aqui.
+    const lacksPixCharge = (order: (typeof orders)[number]) =>
+      !staticPix && order.paymentMethod === "PIX" && order.payment?.status === "PENDING" && !order.payment.metadata?.includes("pixCopyPaste");
+    let gatewayPix = false;
+    if (owned.some(order => hasExpiredPixCharge(order) || lacksPixCharge(order))) {
+      try {
+        gatewayPix = (await getActiveGatewayAndProvider()).provider.getCapabilities().pix;
+      } catch { /* sem gateway ativo não há como gerar outra cobrança */ }
+    }
     return orders.map(order => {
+      const summary = {
+        id: order.id,
+        status: order.status,
+        fulfillmentType: order.fulfillmentType,
+        createdAt: order.createdAt,
+        history: order.history.map(entry => ({
+          id: entry.id,
+          status: entry.status,
+          createdAt: entry.createdAt,
+        })),
+      };
+      // `items` vazio e total zero são só para o app antigo (ainda aberto ou em
+      // cache) não quebrar; a tela atual olha `full` e não mostra valores.
+      if (!codes.has(order.publicCode)) return { ...summary, full: false as const, items: [], totalCents: 0 };
       // Só entrega o Pix pra tela enquanto ele ainda faz sentido pro cliente
       // pagar — pagamento já resolvido (de um jeito ou de outro) ou cobrança
       // vencida não deve mais mostrar um QR/copia-e-cola morto.
@@ -438,29 +496,25 @@ export const orderRouter = router({
       }
       // Pix pela chave cadastrada pelo restaurante (sem cobrança automática): enquanto o
       // pagamento estiver pendente, o cliente vê a chave aqui — é a única tela em que ela
-      // aparece, sempre ligada a um pedido em Pix do próprio telefone.
+      // aparece, sempre ligada a um pedido em Pix de quem tem o código dele.
       const pixManual = order.paymentMethod === "PIX" && order.payment?.status === "PENDING" && !pixCharge && staticPix ? staticPix : null;
       return {
-      id: order.id,
-      status: order.status,
-      fulfillmentType: order.fulfillmentType,
-      paymentMethod: order.paymentMethod,
-      paymentStatus: order.payment?.status ?? null,
-      pixCharge,
-      pixManual,
-      totalCents: order.totalCents,
-      createdAt: order.createdAt,
-      items: order.items.map(item => ({
-        id: item.id,
-        productName: item.productName,
-        quantity: item.quantity,
-        lineTotalCents: item.lineTotalCents,
-      })),
-      history: order.history.map(entry => ({
-        id: entry.id,
-        status: entry.status,
-        createdAt: entry.createdAt,
-      })),
+        ...summary,
+        full: true as const,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.payment?.status ?? null,
+        pixCharge,
+        pixManual,
+        // Preenchido só quando a tela precisa gerar o Pix (o código já veio do aparelho).
+        regeneratePixCode: gatewayPix && (hasExpiredPixCharge(order) || lacksPixCharge(order)) ? order.publicCode : null,
+        pixExpired: hasExpiredPixCharge(order),
+        totalCents: order.totalCents,
+        items: order.items.map(item => ({
+          id: item.id,
+          productName: item.productName,
+          quantity: item.quantity,
+          lineTotalCents: item.lineTotalCents,
+        })),
       };
     });
   }),
@@ -559,12 +613,14 @@ export const orderRouter = router({
     // Ver o mesmo guard/comentário em createCardPayment logo acima.
     if (order.status === "CANCELLED") throw new TRPCError({ code: "BAD_REQUEST", message: "Este pedido foi cancelado e não aceita mais pagamento." });
     if (order.payment?.status === "PAID") throw new TRPCError({ code: "BAD_REQUEST", message: "Este pedido já está pago." });
+    if (order.payment?.status === "REFUNDED") throw new TRPCError({ code: "BAD_REQUEST", message: "O pagamento deste pedido foi estornado. Fale com a equipe." });
     // Já existe uma cobrança Pix em aberto pra este pedido (cliente atualizou
     // a página, ou clicou de novo) — devolve a mesma em vez de gerar outra:
     // o índice único em payments.orderId de qualquer forma impede duas
     // cobranças reais em paralelo, mas reaproveitar evita criar uma segunda
     // cobrança "órfã" direto no Mercado Pago que nunca seria reconciliada.
-    if (order.payment?.method === "PIX" && order.payment.providerReference && order.payment.metadata) {
+    // Cobrança que o gateway já deu como vencida não é reaproveitada.
+    if (order.payment?.method === "PIX" && order.payment.status !== "EXPIRED" && order.payment.providerReference && order.payment.metadata) {
       const saved = JSON.parse(order.payment.metadata) as { pixCopyPaste?: string; pixExpiresAt?: number };
       if (saved.pixCopyPaste && saved.pixExpiresAt && saved.pixExpiresAt > Date.now()) {
         return { pixCopyPaste: saved.pixCopyPaste, expiresAt: saved.pixExpiresAt };

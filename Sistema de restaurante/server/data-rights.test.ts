@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   getCustomerByPhone: vi.fn(),
   getOrdersSummaryByPhone: vi.fn(),
   anonymizeCustomer: vi.fn(),
+  erasePhoneData: vi.fn(),
+  hasOrderInProgress: vi.fn(async () => false),
   getDb: vi.fn(),
   sendSms: vi.fn(),
   createDataRightsToken: vi.fn(),
@@ -92,11 +94,39 @@ describe("dataRights — autoatendimento LGPD", () => {
     expect(mocks.anonymizeCustomer).toHaveBeenCalledWith(42);
   });
 
-  it("deleteMyData com token válido mas telefone sem cadastro não erra (nada pra apagar)", async () => {
+  it("deleteMyData com token válido mas telefone sem cadastro apaga o que houver só pelo telefone", async () => {
     mocks.verifyDataRightsToken.mockResolvedValue(true);
     mocks.getCustomerByPhone.mockResolvedValue(undefined);
     const caller = appRouter.createCaller(publicContext);
     await expect(caller.dataRights.deleteMyData({ phone: PHONE, token: "token-valido" })).resolves.toEqual({ success: true });
     expect(mocks.anonymizeCustomer).not.toHaveBeenCalled();
+    expect(mocks.erasePhoneData).toHaveBeenCalledWith(PHONE);
+  });
+
+  it("deleteMyData com pedido em andamento não apaga nada e explica o motivo", async () => {
+    mocks.verifyDataRightsToken.mockResolvedValue(true);
+    mocks.getCustomerByPhone.mockResolvedValue({ id: 42, name: "Cliente Teste" });
+    mocks.hasOrderInProgress.mockResolvedValueOnce(true);
+    const caller = appRouter.createCaller(publicContext);
+    await expect(caller.dataRights.deleteMyData({ phone: PHONE, token: "token-valido" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("pedido em andamento") });
+    expect(mocks.hasOrderInProgress).toHaveBeenCalledWith(PHONE, 42);
+    expect(mocks.anonymizeCustomer).not.toHaveBeenCalled();
+  });
+
+  const fromIp = (n: number) => appRouter.createCaller({ user: null, supportSession: null, req: { ip: `198.51.100.${n}` }, res: {} } as unknown as TrpcContext);
+
+  it("limita o envio de SMS por telefone, mesmo trocando de IP", async () => {
+    mocks.createPhoneVerificationCode.mockResolvedValue("123456");
+    mocks.sendSms.mockResolvedValue({ sent: true });
+    for (let n = 1; n <= 5; n++) await fromIp(n).dataRights.requestCode({ phone: "11911112222" });
+    await expect(fromIp(6).dataRights.requestCode({ phone: "11911112222" })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(mocks.sendSms).toHaveBeenCalledTimes(5);
+  });
+
+  it("limita a verificação de código por telefone, mesmo trocando de IP", async () => {
+    mocks.verifyPhoneVerificationCode.mockResolvedValue({ ok: false, reason: "wrong_code" });
+    for (let n = 1; n <= 15; n++) await expect(fromIp(n).dataRights.verifyCode({ phone: "11933334444", code: "000000" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(fromIp(16).dataRights.verifyCode({ phone: "11933334444", code: "000000" })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(mocks.verifyPhoneVerificationCode).toHaveBeenCalledTimes(15);
   });
 });
