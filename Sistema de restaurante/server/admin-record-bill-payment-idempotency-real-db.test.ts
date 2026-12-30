@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { restaurantTables, tableBillPayments, tableSessions } from "../drizzle/schema";
+import { orderItems, orders, restaurantTables, tableBillPayments, tableSessions } from "../drizzle/schema";
 import { getDb } from "./db/client";
 import { recordBillPayment } from "./db/tableSessions";
+import { insertPricedOrder } from "./routers/order";
 
 /**
  * Roda contra um MySQL de verdade (`DATABASE_URL`), não mock — mesmo
@@ -23,6 +24,7 @@ describe.skipIf(!process.env.DATABASE_URL)("recordBillPayment — idempotência 
   // então o teste cria uma mesa + comanda descartáveis e apaga no fim.
   let FAKE_SESSION_ID = 0;
   let testTableId = 0;
+  let testOrderId = 0;
   const insertedPaymentOperationIds: string[] = [];
 
   beforeAll(async () => {
@@ -33,6 +35,14 @@ describe.skipIf(!process.env.DATABASE_URL)("recordBillPayment — idempotência 
     testTableId = Number(table[0].insertId);
     const session = await db.insert(tableSessions).values({ tableId: testTableId, status: "OPEN", openedAt: now, createdAt: now, updatedAt: now });
     FAKE_SESSION_ID = Number(session[0].insertId);
+    // O pagamento não passa do saldo, então a comanda precisa de um pedido.
+    const priced = {
+      items: [{ product: { id: 999999, name: "Produto de teste (pagamento)" }, quantity: 1, note: undefined, addons: [], unitPriceCents: 5000, lineTotalCents: 5000 }],
+      deliveryRoute: undefined, subtotalCents: 5000, deliveryFeeCents: 0, discountCents: 0, totalCents: 5000,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any;
+    const { orderId } = await db.transaction(tx => insertPricedOrder({ db: tx, priced, fulfillmentType: "DINE_IN", origin: "GARCOM", paymentMethod: "CASH", customerId: 999999, customerName: "Cliente de teste (pagamento)", customerPhone: "85999990000", now, tableSessionId: FAKE_SESSION_ID }));
+    testOrderId = orderId;
   });
 
   afterAll(async () => {
@@ -40,6 +50,10 @@ describe.skipIf(!process.env.DATABASE_URL)("recordBillPayment — idempotência 
     if (!db) return;
     for (const clientOperationId of insertedPaymentOperationIds) {
       await db.delete(tableBillPayments).where(eq(tableBillPayments.clientOperationId, clientOperationId));
+    }
+    if (testOrderId) {
+      await db.delete(orderItems).where(eq(orderItems.orderId, testOrderId));
+      await db.delete(orders).where(eq(orders.id, testOrderId));
     }
     if (FAKE_SESSION_ID) await db.delete(tableSessions).where(eq(tableSessions.id, FAKE_SESSION_ID));
     if (testTableId) await db.delete(restaurantTables).where(eq(restaurantTables.id, testTableId));
@@ -75,6 +89,20 @@ describe.skipIf(!process.env.DATABASE_URL)("recordBillPayment — idempotência 
     const rowsB = await db.select().from(tableBillPayments).where(eq(tableBillPayments.clientOperationId, operationIdB));
     expect(rowsA).toHaveLength(1);
     expect(rowsB).toHaveLength(1);
+  });
+
+  it("dois pagamentos do saldo inteiro ao mesmo tempo: só um entra", async () => {
+    const db = await getDb();
+    if (!db) throw new Error("DATABASE_URL configurada mas getDb() retornou null — checar conexão.");
+    const bill = async () => (await db.select().from(tableBillPayments).where(eq(tableBillPayments.tableSessionId, FAKE_SESSION_ID))).reduce((sum, row) => sum + row.amountCents, 0);
+    const amountCents = 5000 - (await bill());
+    const operationIds = ["x", "y"].map(suffix => `test-bill-race-${suffix}-${Date.now()}`);
+    insertedPaymentOperationIds.push(...operationIds);
+    const results = await Promise.allSettled(operationIds.map(clientOperationId => recordBillPayment(FAKE_SESSION_ID, { method: "PIX", amountCents, clientOperationId })));
+    expect(results.map(result => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await bill()).toBe(5000);
+    // Devolve o saldo para o teste seguinte.
+    for (const id of operationIds) await db.delete(tableBillPayments).where(eq(tableBillPayments.clientOperationId, id));
   });
 
   it("sem clientOperationId, comportamento idêntico a antes — sempre insere um registro novo", async () => {

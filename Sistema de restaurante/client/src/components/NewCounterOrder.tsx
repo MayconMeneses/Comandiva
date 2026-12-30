@@ -13,8 +13,9 @@ import { useStaleRetryWarning } from "@/hooks/useStaleRetryWarning";
 import { OfflineRetryNotice } from "@/components/OfflineRetryNotice";
 import { MutationErrorNotice } from "@/components/MutationErrorNotice";
 import { addressMatchesRoute } from "@shared/orderDomain";
+import { cityFromRestaurantAddress } from "@shared/restaurantCity";
 import { Minus, Phone, Plus, ShoppingBag, Trash2 } from "lucide-react";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { MenuProduct } from "@/lib/menuTypes";
 
@@ -30,12 +31,14 @@ export default function NewCounterOrder() {
   const [paymentMethod, setPaymentMethod] = useState<"PIX" | "CASH" | "CARD_ON_DELIVERY">("PIX");
   const [phone, setPhone] = useState(""); const [name, setName] = useState(""); const [changeFor, setChangeFor] = useState("");
   const [deliveryRouteId, setDeliveryRouteId] = useState<number | undefined>();
-  const [address, setAddress] = useState({ postalCode: "", street: "", number: "", complement: "", neighborhood: "", city: "Croatá", state: "CE", reference: "" });
+  const [address, setAddress] = useState({ postalCode: "", street: "", number: "", complement: "", neighborhood: "", city: "", state: "", reference: "" });
 
   // Dedupe com a mesma query já feita em RestaurantOrders.tsx (tela que monta
   // este diálogo) — React Query compartilha o cache, sem requisição extra.
   const settings = trpc.catalog.settings.useQuery();
   const offlineResilienceEnabled = Boolean(settings.data?.offlineResilienceEnabled);
+  const restaurantCity = useMemo(() => cityFromRestaurantAddress(settings.data?.address), [settings.data?.address]);
+  useEffect(() => { setAddress(current => (current.city || current.state ? current : { ...current, ...restaurantCity })); }, [restaurantCity]);
   const normalizedPhone = digits(phone);
   const lookup = trpc.admin.lookupCustomerByPhone.useQuery({ phone: normalizedPhone }, { enabled: (normalizedPhone.length === 10 || normalizedPhone.length === 11) && open, retry: false });
   const deliveryRoutes = trpc.catalog.deliveryRoutes.useQuery(undefined, { enabled: open });
@@ -86,7 +89,7 @@ export default function NewCounterOrder() {
       void utils.admin.dashboard.invalidate();
       setOpen(false);
       setPhone(""); setName(""); setChangeFor(""); setFulfillmentType("PICKUP"); setDeliveryRouteId(undefined);
-      setAddress({ postalCode: "", street: "", number: "", complement: "", neighborhood: "", city: "Croatá", state: "CE", reference: "" });
+      setAddress({ postalCode: "", street: "", number: "", complement: "", neighborhood: "", ...restaurantCity, reference: "" });
       toast.success(startedAtRef.current !== null && Date.now() - startedAtRef.current > PENDING_ORDER_WINDOW_MS ? `Pedido ${result.publicCode} confirmado após uma queda de conexão longa — confira os detalhes, o valor pode ter mudado.` : `Pedido ${result.publicCode} criado com sucesso.`);
     },
     onError: error => toast.error(error.message),
@@ -96,7 +99,7 @@ export default function NewCounterOrder() {
   const total = subtotalCents + deliveryFee;
   const changeForCentsValue = paymentMethod === "CASH" && changeFor ? Math.round(Number(changeFor.replace(",", ".")) * 100) : undefined;
   const changeForInsufficient = changeForCentsValue !== undefined && changeForCentsValue < total;
-  const canSubmit = items.length > 0 && normalizedPhone.length >= 10 && name.trim().length >= 2 && !(routeRequired && !deliveryRouteId) && !addressLooksOutOfRoute && !changeForInsufficient && (fulfillmentType === "PICKUP" || (address.street && address.number && address.neighborhood));
+  const canSubmit = items.length > 0 && normalizedPhone.length >= 10 && name.trim().length >= 2 && !(routeRequired && !deliveryRouteId) && !addressLooksOutOfRoute && !changeForInsufficient && (fulfillmentType === "PICKUP" || (address.street && address.number && address.neighborhood && address.city.trim().length >= 2 && address.state.length === 2));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -135,6 +138,7 @@ export default function NewCounterOrder() {
               {activeRoutes.length > 0 && <div><Label>Rota de entrega</Label><select required value={deliveryRouteId ?? ""} onChange={event => setDeliveryRouteId(event.target.value ? Number(event.target.value) : undefined)} className="mt-1.5 h-10 w-full rounded-xl border bg-white px-3 text-sm"><option value="">Selecione a rota</option>{activeRoutes.map(route => <option key={route.id} value={route.id}>{route.name} · {money(route.deliveryFeeCents)}</option>)}</select></div>}
               <div className="grid grid-cols-3 gap-2"><div className="col-span-2"><Label>Rua</Label><Input required value={address.street} onChange={event => setAddress({ ...address, street: event.target.value })} className="mt-1.5 h-10 rounded-xl bg-white" /></div><div><Label>Número</Label><Input required value={address.number} onChange={event => setAddress({ ...address, number: event.target.value })} className="mt-1.5 h-10 rounded-xl bg-white" /></div></div>
               <div className="grid grid-cols-2 gap-2"><div><Label>Bairro</Label><Input required value={address.neighborhood} onChange={event => setAddress({ ...address, neighborhood: event.target.value })} className="mt-1.5 h-10 rounded-xl bg-white" /></div><div><Label>Complemento/referência</Label><Input value={address.complement} onChange={event => setAddress({ ...address, complement: event.target.value })} className="mt-1.5 h-10 rounded-xl bg-white" /></div></div>
+              <div className="grid grid-cols-3 gap-2"><div className="col-span-2"><Label>Cidade</Label><Input required minLength={2} maxLength={120} value={address.city} onChange={event => setAddress({ ...address, city: event.target.value })} className="mt-1.5 h-10 rounded-xl bg-white" /></div><div><Label>UF</Label><Input required minLength={2} maxLength={2} autoCapitalize="characters" value={address.state} onChange={event => setAddress({ ...address, state: event.target.value.replace(/[^a-z]/gi, "").toUpperCase() })} className="mt-1.5 h-10 rounded-xl bg-white" /></div></div>
               {addressLooksOutOfRoute && <p role="alert" className="text-xs text-[#a43720]">Esse bairro não parece coincidir com a rota "{selectedRoute?.name}". Confira o endereço ou troque a rota.</p>}
             </div>}
             <div><Label>Pagamento</Label><div className="mt-1.5 grid grid-cols-3 gap-2">{([["PIX", "Pix"], ["CASH", "Dinheiro"], ["CARD_ON_DELIVERY", "Cartão"]] as const).map(([method, label]) => <button type="button" key={method} onClick={() => setPaymentMethod(method)} className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition ${paymentMethod === method ? "border-primary bg-[#fdf1eb] text-[#9f3d26]" : "border-[#e0d5c5]"}`}>{label}</button>)}</div></div>

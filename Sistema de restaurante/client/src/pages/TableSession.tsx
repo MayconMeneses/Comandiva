@@ -9,6 +9,8 @@ import { useReturnFocus } from "@/hooks/useReturnFocus";
 import { useTheme } from "@/contexts/ThemeContext";
 import EmptyMenu from "@/components/EmptyMenu";
 import ProductDialog from "@/components/ProductDialog";
+import OfflineNotice from "@/components/OfflineNotice";
+import { queryLoadState } from "@/lib/queryLoadState";
 import { trpc } from "@/lib/trpc";
 import { applyColorTheme } from "@/lib/applyColorTheme";
 import { generateClientId } from "@/lib/randomId";
@@ -51,7 +53,9 @@ function TableLanding({ token, onOrder }: { token: string; onOrder: () => void }
     onError: error => toast.error(error.message),
   });
 
-  if (resolve.isLoading) return <Loading />;
+  const loadState = queryLoadState(resolve);
+  if (loadState === "offline") return <OfflineNotice />;
+  if (loadState === "loading") return <Loading />;
   if (resolve.error || !resolve.data) {
     return <div role="alert" className="grid min-h-screen place-items-center bg-background p-6 text-center"><div><UtensilsCrossed className="mx-auto h-9 w-9 text-[#b89e7a]" /><h1 className="mt-4 font-display text-2xl font-bold">Mesa não encontrada</h1><p className="mt-2 max-w-sm text-sm text-muted-foreground">{resolve.error?.message ?? "Confira o QR Code ou peça ajuda à equipe."}</p></div></div>;
   }
@@ -133,7 +137,9 @@ function TableSessionContent({ token, onBack }: { token: string; onBack: () => v
   });
   const pendingRound = usePendingDisplaySnapshot<PendingRoundDisplaySnapshot>({ type: "table.addRound", token });
 
-  if (resolve.isLoading) return <Loading />;
+  const loadState = queryLoadState(resolve);
+  if (loadState === "offline") return <OfflineNotice />;
+  if (loadState === "loading") return <Loading />;
   if (resolve.error || !resolve.data) {
     return <div role="alert" className="grid min-h-screen place-items-center bg-background p-6 text-center"><div><UtensilsCrossed className="mx-auto h-9 w-9 text-[#b89e7a]" /><h1 className="mt-4 font-display text-2xl font-bold">Mesa não encontrada</h1><p className="mt-2 max-w-sm text-sm text-muted-foreground">{resolve.error?.message ?? "Confira o QR Code ou peça ajuda à equipe."}</p></div></div>;
   }
@@ -152,7 +158,7 @@ function TableSessionContent({ token, onBack }: { token: string; onBack: () => v
     <main>
       <section className="relative isolate min-h-[140px] overflow-hidden bg-[#15120f] text-[#fffaf3] sm:min-h-[260px]"><div className="absolute inset-0 opacity-70"><img src="/assets/pubx/hero-brand-burger-v2.webp" alt="" aria-hidden="true" className="h-full w-full object-cover object-[92%_center] sm:object-[78%_22%]" /></div><div className="absolute inset-0 bg-gradient-to-r from-[#15120f] via-[#15120f]/85 to-[#15120f]/25" /><div className="page-shell relative flex min-h-[140px] flex-col justify-center py-4 sm:min-h-[260px] sm:py-10"><Badge className="w-fit rounded-full border border-[#e9c98f]/40 bg-[#e9c98f]/10 px-2.5 py-0.5 text-[10px] font-medium text-[#f1d7aa] sm:px-3 sm:py-1 sm:text-xs">{table.sector || "Salão"} · {table.label}</Badge><h1 className="mt-2 max-w-xl font-display text-lg font-bold leading-[1.15] tracking-tight sm:mt-4 sm:text-4xl">Peça direto <span className="text-[#e9c98f]">da sua mesa</span>.</h1><p className="mt-1.5 max-w-md text-[11px] leading-5 text-[#d9ccba] sm:mt-3 sm:text-base">Escolha, adicione e envie para a cozinha. Você pode fazer quantas rodadas quiser — a conta fecha tudo junto no final.</p></div></section>
       <PromotionStrip categories={categories} onSelectProduct={setSelectedProduct} />
-      {categories.length ? <CategoryRail categories={categories} onSelect={setSelectedProduct} /> : !catalog.isLoading ? <EmptyMenu openingHours={settings.data?.openingHours} /> : null}
+      {categories.length ? <CategoryRail categories={categories} onSelect={setSelectedProduct} /> : queryLoadState(catalog) === "ready" ? <EmptyMenu openingHours={settings.data?.openingHours} /> : null}
     </main>
     <div className="page-shell max-w-2xl py-2">
 

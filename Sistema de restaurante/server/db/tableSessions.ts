@@ -7,6 +7,13 @@ import { getOrdersWithDetailsBatch } from "./orders";
 import { listTables } from "./tables";
 
 const OPEN_SESSION_STATUSES = ["OPEN", "AWAITING_PAYMENT"] as const;
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function billTotals(sessionOrders: { status: string; totalCents: number }[], payments: { status: string; amountCents: number }[]) {
+  const totalCents = sessionOrders.filter(order => order.status !== "CANCELLED").reduce((sum, order) => sum + order.totalCents, 0);
+  const paidCents = payments.filter(payment => payment.status === "PAID").reduce((sum, payment) => sum + payment.amountCents, 0);
+  return { totalCents, paidCents, balanceDueCents: totalCents - paidCents };
+}
 
 // ---- Comandas (table_sessions) ----
 
@@ -77,11 +84,8 @@ export async function getSessionWithOrders(sessionId: number, conn?: DbOrTx) {
   const orderRows = await db.select().from(orders).where(eq(orders.tableSessionId, sessionId)).orderBy(asc(orders.createdAt));
   const detailed = await getOrdersWithDetailsBatch(db, orderRows);
   const billPayments = await db.select().from(tableBillPayments).where(eq(tableBillPayments.tableSessionId, sessionId)).orderBy(asc(tableBillPayments.createdAt));
-  const activeOrders = detailed.filter(order => order.status !== "CANCELLED");
-  const totalCents = activeOrders.reduce((sum, order) => sum + order.totalCents, 0);
-  const paidCents = billPayments.filter(payment => payment.status === "PAID").reduce((sum, payment) => sum + payment.amountCents, 0);
   const [pendingWaiterRequest] = await db.select().from(tableServiceRequests).where(and(eq(tableServiceRequests.tableSessionId, sessionId), eq(tableServiceRequests.status, "PENDING"))).limit(1);
-  return { session, table, orders: detailed, billPayments, totalCents, paidCents, balanceDueCents: totalCents - paidCents, waiterRequested: Boolean(pendingWaiterRequest) };
+  return { session, table, orders: detailed, billPayments, ...billTotals(detailed, billPayments), waiterRequested: Boolean(pendingWaiterRequest) };
 }
 
 /** Mapa de mesas do admin: cada mesa ativa + resumo da comanda aberta (se houver) + sinais de alerta, numa única consulta por lista. */
@@ -176,6 +180,13 @@ export async function recordBillPayment(sessionId: number, input: { method: "PIX
     if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Comanda não encontrada." });
     if (session.status !== "OPEN" && session.status !== "AWAITING_PAYMENT") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Esta comanda já foi encerrada. Não é possível registrar pagamento nela." });
+    }
+    // Com a mesa travada, dois pagamentos ao mesmo tempo não passam do saldo juntos.
+    const sessionOrders = await tx.select({ status: orders.status, totalCents: orders.totalCents }).from(orders).where(eq(orders.tableSessionId, sessionId));
+    const payments = await tx.select({ status: tableBillPayments.status, amountCents: tableBillPayments.amountCents }).from(tableBillPayments).where(eq(tableBillPayments.tableSessionId, sessionId));
+    const { balanceDueCents } = billTotals(sessionOrders, payments);
+    if (input.amountCents > balanceDueCents) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: balanceDueCents > 0 ? `O valor é maior que o saldo da comanda (${brl.format(balanceDueCents / 100)}).` : "Esta comanda não tem saldo a pagar." });
     }
     const now = Date.now();
     try {

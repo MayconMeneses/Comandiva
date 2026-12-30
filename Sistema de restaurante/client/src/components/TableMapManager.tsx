@@ -139,10 +139,14 @@ function AddRoundForm({ tableId, sessionId, tableLabel, onDone }: { tableId: num
   </div>;
 }
 
+const BILL_METHODS = [["PIX", "Pix"], ["CASH", "Dinheiro"], ["CARD_ON_DELIVERY", "Cartão"], ["CARD_ONLINE", "Online"]] as const;
+const BILL_METHOD_LABEL: Record<string, string> = Object.fromEntries(BILL_METHODS);
+const amountInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
 function RecordPaymentForm({ sessionId, balanceDueCents }: { sessionId: number; balanceDueCents: number }) {
   const utils = trpc.useUtils();
   const [method, setMethod] = useState<"PIX" | "CASH" | "CARD_ON_DELIVERY" | "CARD_ONLINE">("PIX");
-  const [amount, setAmount] = useState(() => (balanceDueCents / 100).toFixed(2).replace(".", ","));
+  const [amount, setAmount] = useState(() => amountInput(balanceDueCents));
   const [payerLabel, setPayerLabel] = useState("");
   // Dedupe com a mesma consulta já feita em AddRoundForm/NewCounterOrder.tsx
   // — React Query compartilha o cache, sem requisição extra.
@@ -165,22 +169,25 @@ function RecordPaymentForm({ sessionId, balanceDueCents }: { sessionId: number; 
       startedAtRef.current = null;
       if (offlineResilienceEnabled) clearPendingOrder({ type: "admin.recordBillPayment", tableSessionId: sessionId });
     },
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
       operationIdRef.current = generateClientId();
       void utils.admin.operationalSnapshot.invalidate();
       void utils.admin.sessionDetail.invalidate({ sessionId });
       toast.success("Pagamento registrado.");
+      setAmount(amountInput(Math.max(0, balanceDueCents - variables.amountCents)));
       setPayerLabel("");
     },
     onError: error => toast.error(error.message),
   });
   const recordStale = useStaleRetryWarning(isRetryingOffline(record), startedAtRef.current);
   const amountCents = Math.round(Number(amount.replace(",", ".")) * 100 || 0);
+  const excessCents = amountCents - balanceDueCents;
   return <div className="rounded-xl border border-[#e4d8c8] bg-white p-3">
     <p className="text-xs font-semibold uppercase tracking-[.1em] text-[#806f61]">Registrar pagamento (divida em quantas partes precisar)</p>
-    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{([["PIX", "Pix"], ["CASH", "Dinheiro"], ["CARD_ON_DELIVERY", "Cartão"], ["CARD_ONLINE", "Online"]] as const).map(([value, label]) => <button type="button" key={value} onClick={() => setMethod(value)} className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${method === value ? "border-primary bg-[#fdf1eb] text-[#9f3d26]" : "border-[#e0d5c5]"}`}>{label}</button>)}</div>
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{BILL_METHODS.map(([value, label]) => <button type="button" key={value} onClick={() => setMethod(value)} className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${method === value ? "border-primary bg-[#fdf1eb] text-[#9f3d26]" : "border-[#e0d5c5]"}`}>{label}</button>)}</div>
     <div className="mt-2 grid grid-cols-2 gap-2"><div><Label className="text-xs">Valor</Label><Input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" className="mt-1 h-9 rounded-lg bg-white text-sm" /></div><div><Label className="text-xs">Quem pagou (opcional)</Label><Input value={payerLabel} onChange={event => setPayerLabel(event.target.value)} placeholder="Ex.: Pessoa 1" className="mt-1 h-9 rounded-lg bg-white text-sm" /></div></div>
-    <Button size="sm" disabled={record.isPending || amountCents <= 0} onClick={() => record.mutate({ sessionId, method, amountCents, payerLabel: payerLabel || undefined, operationId: operationIdRef.current })} className="mt-2 h-9 rounded-lg bg-primary text-xs hover:bg-primary-hover">{isRetryingOffline(record) ? "Tentando de novo…" : record.isPending ? "Registrando…" : "Registrar pagamento"}</Button>
+    {excessCents > 0 && !record.isPending && <p role="alert" className="mt-2 text-xs font-medium text-[#a43720]">O valor passa do saldo da comanda ({money(balanceDueCents)}).{method === "CASH" ? ` Se recebeu ${money(amountCents)}, o troco é ${money(excessCents)}.` : ""} Registre no máximo o saldo.</p>}
+    <Button size="sm" disabled={record.isPending || amountCents <= 0 || excessCents > 0} onClick={() => record.mutate({ sessionId, method, amountCents, payerLabel: payerLabel || undefined, operationId: operationIdRef.current })} className="mt-2 h-9 rounded-lg bg-primary text-xs hover:bg-primary-hover">{isRetryingOffline(record) ? "Tentando de novo…" : record.isPending ? "Registrando…" : "Registrar pagamento"}</Button>
     {isRetryingOffline(record) ? <div className="mt-2"><OfflineRetryNotice stale={recordStale} /></div> : <MutationErrorNotice error={record.error} className="mt-2 text-xs text-red-700" />}
   </div>;
 }
@@ -210,7 +217,7 @@ function SessionDrawer({ sessionId, tableLabel, onClose }: { sessionId: number; 
       <div className="rounded-xl bg-[#17120e] p-4 text-[#fffaf3]"><div className="flex justify-between text-sm"><span>Total da comanda</span><span className="font-bold text-[#e9c98f]">{money(data.totalCents)}</span></div><div className="mt-1 flex justify-between text-xs text-[#cdbfac]"><span>Pago</span><span>{money(data.paidCents)}</span></div><div className="mt-1 flex justify-between text-xs text-[#cdbfac]"><span>Saldo</span><span>{money(data.balanceDueCents)}</span></div></div>
       <div><h3 className="text-sm font-semibold">Lançar nova rodada</h3><div className="mt-2"><CartProvider storageKey={`mm-staff-table-round-${data.table?.id}`}><AddRoundForm tableId={data.table!.id} sessionId={sessionId} tableLabel={tableLabel} onDone={() => void detail.refetch()} /></CartProvider></div></div>
       {data.balanceDueCents > 0 && <div><h3 className="text-sm font-semibold">Fechar conta</h3><div className="mt-2"><RecordPaymentForm sessionId={sessionId} balanceDueCents={data.balanceDueCents} /></div></div>}
-      {data.billPayments.length > 0 && <div className="rounded-xl border border-[#e4d8c8] bg-white p-3"><h3 className="text-sm font-semibold">Pagamentos registrados</h3><div className="mt-2 space-y-1 text-xs text-muted-foreground">{data.billPayments.map(payment => <p key={payment.id}>{payment.payerLabel ? `${payment.payerLabel} · ` : ""}{money(payment.amountCents)} — {payment.method}</p>)}</div></div>}
+      {data.billPayments.length > 0 && <div className="rounded-xl border border-[#e4d8c8] bg-white p-3"><h3 className="text-sm font-semibold">Pagamentos registrados</h3><div className="mt-2 space-y-1 text-xs text-muted-foreground">{data.billPayments.map(payment => <p key={payment.id}>{payment.payerLabel ? `${payment.payerLabel} · ` : ""}{money(payment.amountCents)} — {BILL_METHOD_LABEL[payment.method] ?? payment.method}</p>)}</div></div>}
       <div className="flex flex-wrap gap-2 border-t border-[#eee4d8] pt-4"><Button disabled={data.balanceDueCents > 0 || closeSession.isPending} onClick={() => {
         // Aviso na própria tela, não window.confirm: a janela do navegador
         // consumiria o toque que libera a aba do comprovante logo abaixo.

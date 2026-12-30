@@ -50,12 +50,26 @@ describe("recordBillPayment — comanda precisa estar aberta", () => {
 
   it("aceita em OPEN e AWAITING_PAYMENT, dentro de transação com a mesa travada", async () => {
     for (const status of ["OPEN", "AWAITING_PAYMENT"]) {
-      const { db, log } = makeDb([[{ tableId: 3 }], [{ id: 3 }], [], [{ status }]]);
+      const { db, log } = makeDb([[{ tableId: 3 }], [{ id: 3 }], [], [{ status }], [{ status: "COMPLETED", totalCents: 1000 }], []]);
       mocks.getDb.mockResolvedValue(db);
       await recordBillPayment(10, input);
       expect(log.inserts).toHaveLength(1);
       expect(log.locks).toBe(1);
     }
+  });
+
+  it("recusa valor acima do saldo: conta parte já paga e ignora pedido cancelado", async () => {
+    const pay = async (amountCents: number) => {
+      const { db, log } = makeDb([[{ tableId: 3 }], [{ id: 3 }], [], [{ status: "OPEN" }], [{ status: "COMPLETED", totalCents: 4590 }, { status: "CANCELLED", totalCents: 9180 }], [{ status: "PAID", amountCents: 2000 }]]);
+      mocks.getDb.mockResolvedValue(db);
+      const error = await recordBillPayment(10, { ...input, amountCents }).catch(e => e as Error);
+      return { error, inserts: log.inserts.length };
+    };
+    const above = await pay(2591);
+    expect(above.inserts).toBe(0);
+    expect(above.error).toMatchObject({ code: "BAD_REQUEST" });
+    expect(above.error?.message).toMatch(/maior que o saldo da comanda \(R\$\s25,90\)/);
+    expect(await pay(2590)).toMatchObject({ error: undefined, inserts: 1 });
   });
 
   it("retry com o mesmo operationId vira sucesso sem inserir, mesmo com a comanda já fechada", async () => {
