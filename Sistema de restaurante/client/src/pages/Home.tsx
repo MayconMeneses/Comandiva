@@ -7,6 +7,7 @@ import EventSheet from "@/components/storefront/EventSheet";
 import HelpSheet from "@/components/storefront/HelpSheet";
 import Offers from "@/components/storefront/Offers";
 import ProductSheet from "@/components/storefront/ProductSheet";
+import PromotionSheet from "@/components/storefront/PromotionSheet";
 import SearchSheet from "@/components/storefront/SearchSheet";
 import StoreFooter from "@/components/storefront/StoreFooter";
 import StoreHeader from "@/components/storefront/StoreHeader";
@@ -14,6 +15,7 @@ import { type CartItem, useCart } from "@/contexts/CartContext";
 import { useCartDiscount } from "@/hooks/useCartDiscount";
 import { useMenuNavigation } from "@/hooks/useMenuNavigation";
 import { useMenuTheme } from "@/hooks/useMenuTheme";
+import type { PromotionRecord } from "@/hooks/usePromotionPick";
 import { applyColorTheme } from "@/lib/applyColorTheme";
 import { flyToCart } from "@/lib/flyToCart";
 import type { MenuCategory, MenuProduct } from "@/lib/menuTypes";
@@ -62,6 +64,11 @@ export default function Home() {
     const product = products.find(candidate => candidate.id === item.productId);
     if (product) openProduct(product, item);
   };
+  const openPromotion = (promotion: PromotionRecord) => {
+    // Promoção de um prato só abre o próprio prato; combo mostra primeiro o que vem nele.
+    const single = promotion.products.length === 1 ? products.find(product => product.id === promotion.products[0]!.id) : undefined;
+    if (single) openProduct(single); else openSheet({ kind: "promotion", promotion });
+  };
   const quantityOf = (productId: number) => items.filter(item => item.productId === productId).reduce((sum, item) => sum + item.quantity, 0);
   const inCategory = categories.some(category => category.id === categoryId);
 
@@ -71,7 +78,7 @@ export default function Home() {
       {settings.data?.isAcceptingOrders === false && <p className="sf-notice">No momento não estamos recebendo novos pedidos. Volte em instantes.</p>}
       <main>
         {inCategory ? <CategoryView categories={categories} categoryId={categoryId!} quantityOf={quantityOf} onOpenCategory={openCategory} onOpenProduct={openProduct} onAdd={add} />
-          : categories.length ? <><CategoryGrid categories={categories} onOpen={openCategory} /><Offers categories={categories} onOpenProduct={openProduct} onOpenEvent={event => openSheet({ kind: "event", event })} /></>
+          : categories.length ? <><CategoryGrid categories={categories} onOpen={openCategory} /><Offers onOpenPromotion={openPromotion} onOpenEvent={event => openSheet({ kind: "event", event })} /></>
             : <section className="sf-empty"><h2>Estamos fechados no momento.</h2><p>Nada do cardápio está disponível agora{settings.data?.openingHours ? `. Funcionamos: ${settings.data.openingHours}` : ""}.</p></section>}
       </main>
       {!inCategory && <StoreFooter />}
@@ -81,6 +88,7 @@ export default function Home() {
     {sheet?.kind === "product" && <ProductSheet key={`${sheet.product.id}-${sheet.editing?.id ?? "novo"}`} product={sheet.product} editingItem={sheet.editing} onClose={closeSheet} />}
     {sheet?.kind === "cart" && <CartSheet onClose={closeSheet} deliveryFeeCents={settings.data?.deliveryFeeCents ?? 0} minimumOrderCents={settings.data?.minimumOrderCents ?? 0} onEdit={edit} />}
     {sheet?.kind === "search" && <SearchSheet categories={categories} onPick={product => openProduct(product)} onClose={closeSheet} />}
+    {sheet?.kind === "promotion" && <PromotionSheet promotion={sheet.promotion} categories={categories} onClose={closeSheet} />}
     {sheet?.kind === "event" && <EventSheet event={sheet.event} onClose={closeSheet} />}
     {sheet?.kind === "help" && <HelpSheet phone={settings.data?.phone} onClose={closeSheet} />}
   </div>;

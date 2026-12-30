@@ -81,6 +81,38 @@ describe("início e categorias", () => {
   });
 });
 
+describe("combos", () => {
+  const combo = () => { state.promotions = [{ id: 9, title: "Combo da noite", description: null, promoPriceCents: 4500, validDays: null, products: [{ ...product(1, "X-Burguer", 2000), addonGroups: [] }, { ...pizza, addonGroups: [{ id: 10, minSelections: 1, promotionDefault: null }] }] }]; };
+
+  it("mostra o que vem antes de adicionar, e pergunta a escolha obrigatória do item que precisa", async () => {
+    combo();
+    open();
+    click("Combo da noite");
+    const sheet = within(screen.getByRole("dialog", { name: "Combo da noite" }));
+    expect(sheet.getByText("X-Burguer")).toBeTruthy();
+    expect(sheet.getByText("Pizza Calabresa")).toBeTruthy();
+    expect(screen.queryByText("Ver pedido")).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: /Adicionar/ }));
+    const choice = within(screen.getByRole("dialog", { name: "Pizza Calabresa" }));
+    fireEvent.click(choice.getByRole("radio", { name: /Média/ }));
+    fireEvent.click(choice.getByRole("button", { name: /^Adicionar/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: /Ver pedido/ }).textContent).toContain("2");
+  });
+
+  it("o voltar no meio do combo fecha a folha e continua na loja", async () => {
+    combo();
+    open();
+    click("Combo da noite");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Adicionar/ }));
+    expect(screen.getByRole("dialog", { name: "Pizza Calabresa" })).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("heading", { name: "O que você quer hoje?" })).toBeTruthy();
+    expect(window.history.state?.menuSheet).toBeUndefined();
+  });
+});
+
 describe("produto e pedido", () => {
   it("o + põe direto no pedido quando não há escolha obrigatória", () => {
     open();
