@@ -39,7 +39,7 @@ describe("MutationErrorNotice — ligado nos 5 pontos de erro final de mutation 
   });
 
   it("Checkout.tsx: createOrder (criação do pedido em si, não o pagamento) usa MutationErrorNotice", () => {
-    expect(checkoutSource).toContain('<MutationErrorNotice error={createOrder.error} className="rounded-xl border border-[#edb8aa] bg-[#fff2ee] px-4 py-3 text-sm text-[#a43720]" />');
+    expect(checkoutSource).toContain('<MutationErrorNotice error={createOrder.error} className="sf-alert" />');
   });
 
   it("TableSession.tsx (mesa via QR): addRound usa MutationErrorNotice", () => {

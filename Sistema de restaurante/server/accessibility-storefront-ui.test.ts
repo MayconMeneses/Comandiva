@@ -21,7 +21,7 @@ vi.mock("@/contexts/ThemeContext", () => ({ useTheme: () => ({ theme: "light" })
 vi.mock("@/components/ThemeSwitcher", () => ({ default: () => null }));
 vi.mock("@/components/CategoryRail", () => ({ default: () => null }));
 vi.mock("@/components/PromotionStrip", () => ({ default: () => null }));
-vi.mock("@/components/WhatsAppButton", () => ({ default: () => null }));
+vi.mock("@/components/WhatsAppButton", () => ({ default: () => null, whatsAppHref: () => null }));
 vi.mock("@/lib/trpc", () => {
   const query = (data?: unknown) => ({ useQuery: () => ({ data, isLoading: false, error: null }) });
   const mutation = { useMutation: () => ({ isPending: false, isPaused: false, failureCount: 0, error: null, mutate: vi.fn() }) };
@@ -97,7 +97,7 @@ const screens = (readdirSync(resolve(import.meta.dirname, "../client/src"), { re
 
 describe("erros anunciados e contraste", () => {
   it("toda mensagem de erro de consulta ou gravação tem role=\"alert\"", () => {
-    const silent = screens.flatMap(path => [...source(path).replace(/<div role="alert"[\s\S]*?<\/div>/g, "").matchAll(/<p\b[^<>]*(?:text-red-[678]00|text-\[#a43720\])[^<>]*>(?=[^<]*(?:[Ee]rror\b|\.error\b|Error\b))/g)].filter(match => !match[0].includes("role=\"alert\"")).map(() => path));
+    const silent = screens.flatMap(path => [...source(path).replace(/<div role="alert"[\s\S]*?<\/div>/g, "").matchAll(/<p\b[^<>]*(?:text-red-[678]00|text-\[#a43720\]|sf-alert)[^<>]*>(?=[^<]*(?:[Ee]rror\b|\.error\b|Error\b))/g)].filter(match => !match[0].includes("role=\"alert\"")).map(() => path));
     expect(silent).toEqual([]);
     expect(source("components/MutationErrorNotice.tsx")).toContain("role=\"alert\"");
   });
