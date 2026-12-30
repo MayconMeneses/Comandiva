@@ -138,6 +138,7 @@ html[data-sf-light]::view-transition-old(root),html[data-sf-light]::view-transit
 .sf-main:disabled{background:var(--sup2);color:var(--suave);cursor:not-allowed}
 .sf-line{padding:14px 0;border-bottom:1px solid var(--linha);display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:8px 12px;align-items:center}
 .sf-line>.sf-photo{width:76px;height:76px;border-radius:12px;grid-row:span 2}
+.sf-line:not(:has(.sf-line-tools))>.sf-photo{grid-row:auto}
 .sf-line h3{font-size:17px}
 .sf-line small{color:var(--suave);display:block;font-size:14px;margin-top:2px;overflow-wrap:anywhere}
 .sf-line>.sf-num{font-weight:750}
