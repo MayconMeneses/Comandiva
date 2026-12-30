@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { customers } from "../../drizzle/schema";
-import { anonymizeCustomer, createPhoneVerificationCode, erasePhoneData, getCustomerByPhone, getDb, getOrdersSummaryByPhone, verifyPhoneVerificationCode } from "../db";
+import { anonymizeCustomer, createPhoneVerificationCode, erasePhoneData, getCustomerByPhone, getDb, getOrdersSummaryByPhone, hasOrderInProgress, verifyPhoneVerificationCode } from "../db";
 import { createDataRightsToken, verifyDataRightsToken } from "../_core/dataRightsToken";
 import { checkDistinctRateLimit, checkRateLimit } from "../_core/rateLimit";
 import { sendSms } from "../_core/sms";
@@ -72,6 +72,7 @@ export const dataRightsRouter = router({
     if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `Muitas tentativas. Tente novamente em ${Math.ceil((limit.retryAfterSeconds ?? 60) / 60)} minuto(s).` });
     if (!(await verifyDataRightsToken(input.token, input.phone))) throw new TRPCError({ code: "FORBIDDEN", message: "Sessão de verificação expirada. Peça um novo código." });
     const customer = await getCustomerByPhone(input.phone);
+    if (await hasOrderInProgress(input.phone, customer?.id)) throw new TRPCError({ code: "BAD_REQUEST", message: "Você tem um pedido em andamento. Tente de novo depois que ele for concluído ou cancelado." });
     if (customer) await anonymizeCustomer(customer.id);
     else await erasePhoneData(input.phone);
     return { success: true };

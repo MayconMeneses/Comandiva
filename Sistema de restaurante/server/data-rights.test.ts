@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   getOrdersSummaryByPhone: vi.fn(),
   anonymizeCustomer: vi.fn(),
   erasePhoneData: vi.fn(),
+  hasOrderInProgress: vi.fn(async () => false),
   getDb: vi.fn(),
   sendSms: vi.fn(),
   createDataRightsToken: vi.fn(),
@@ -100,6 +101,16 @@ describe("dataRights — autoatendimento LGPD", () => {
     await expect(caller.dataRights.deleteMyData({ phone: PHONE, token: "token-valido" })).resolves.toEqual({ success: true });
     expect(mocks.anonymizeCustomer).not.toHaveBeenCalled();
     expect(mocks.erasePhoneData).toHaveBeenCalledWith(PHONE);
+  });
+
+  it("deleteMyData com pedido em andamento não apaga nada e explica o motivo", async () => {
+    mocks.verifyDataRightsToken.mockResolvedValue(true);
+    mocks.getCustomerByPhone.mockResolvedValue({ id: 42, name: "Cliente Teste" });
+    mocks.hasOrderInProgress.mockResolvedValueOnce(true);
+    const caller = appRouter.createCaller(publicContext);
+    await expect(caller.dataRights.deleteMyData({ phone: PHONE, token: "token-valido" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("pedido em andamento") });
+    expect(mocks.hasOrderInProgress).toHaveBeenCalledWith(PHONE, 42);
+    expect(mocks.anonymizeCustomer).not.toHaveBeenCalled();
   });
 
   const fromIp = (n: number) => appRouter.createCaller({ user: null, supportSession: null, req: { ip: `198.51.100.${n}` }, res: {} } as unknown as TrpcContext);

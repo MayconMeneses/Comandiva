@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
-import { customerAddresses, customerChangeLogs, customers, orderChangeLogs, orders, phoneVerificationCodes, printJobs, tableReservations } from "../../drizzle/schema";
+import { and, desc, eq, gte, inArray, isNotNull, notInArray, or } from "drizzle-orm";
+import { customerAddresses, customerChangeLogs, customers, orderChangeLogs, orderItems, orders, payments, phoneVerificationCodes, printJobs, tableReservations } from "../../drizzle/schema";
 import { storageDeletePrefix } from "../storage";
 import { getDb } from "./client";
 
@@ -24,13 +24,30 @@ export async function erasePhoneData(phone: string) {
   await erasePersonalData(phone);
 }
 
+/**
+ * Pedido ainda sendo preparado ou entregue: apagar o endereço agora deixaria a
+ * entrega sem destino. Parado há mais de um dia não conta — um pedido esquecido
+ * aberto não pode impedir a exclusão para sempre.
+ */
+export async function hasOrderInProgress(phone: string, customerId?: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  const [row] = await db.select({ id: orders.id }).from(orders).where(and(
+    ownOrdersOf(phone, customerId),
+    notInArray(orders.status, ["COMPLETED", "CANCELLED"]),
+    gte(orders.updatedAt, Date.now() - 24 * 60 * 60 * 1000),
+  )).limit(1);
+  return Boolean(row);
+}
+
+const ownOrdersOf = (phone: string, customerId?: number) => or(eq(orders.customerPhone, phone), customerId ? eq(orders.customerId, customerId) : undefined);
+
 async function erasePersonalData(phone: string, customerId?: number) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
   const anonPhone = customerId ? `anon-${customerId}` : "removido";
   const now = Date.now();
-  const ownOrders = or(eq(orders.customerPhone, phone), customerId ? eq(orders.customerId, customerId) : undefined);
-  const orderIds = (await db.select({ id: orders.id }).from(orders).where(ownOrders)).map(row => row.id);
+  const orderIds = (await db.select({ id: orders.id }).from(orders).where(ownOrdersOf(phone, customerId))).map(row => row.id);
 
   // Os arquivos saem ANTES do banco: o storage não entra na transação, e se ele
   // falhar nada é alterado e o pedido de exclusão pode ser repetido (depois do
@@ -56,6 +73,9 @@ async function erasePersonalData(phone: string, customerId?: number) {
     if (!orderIds.length) return;
     // A comanda na fila de impressão é uma cópia inteira do pedido (nome, telefone, endereço).
     await tx.delete(printJobs).where(inArray(printJobs.orderId, orderIds));
+    // Texto livre pode citar o cliente; valores, datas e situação ficam.
+    await tx.update(orderItems).set({ note: null }).where(inArray(orderItems.orderId, orderIds));
+    await tx.update(payments).set({ refundReason: null, updatedAt: now }).where(and(inArray(payments.orderId, orderIds), isNotNull(payments.refundReason)));
     await tx
       .update(orders)
       .set({
