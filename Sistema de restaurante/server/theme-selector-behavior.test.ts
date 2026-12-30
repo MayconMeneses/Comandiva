@@ -3,7 +3,7 @@ import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ThemeProvider } from "../client/src/contexts/ThemeContext";
-import { ThemeSwitcher } from "../client/src/pages/Home";
+import ThemeSwitcher from "../client/src/components/ThemeSwitcher";
 
 afterEach(() => {
   cleanup();
@@ -11,7 +11,7 @@ afterEach(() => {
   document.documentElement.className = "";
 });
 
-describe("seletor de tema da vitrine", () => {
+describe("seletor de tema da mesa", () => {
   it("alterna o tema pelo clique e persiste a escolha", () => {
     render(React.createElement(ThemeProvider, { defaultTheme: "light", switchable: true }, React.createElement(ThemeSwitcher)));
 

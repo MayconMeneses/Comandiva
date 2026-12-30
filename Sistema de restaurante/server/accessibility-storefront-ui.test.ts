@@ -33,7 +33,7 @@ vi.mock("@/lib/trpc", () => {
   } };
 });
 
-import CartPanel from "../client/src/components/CartPanel";
+import CartSheet from "../client/src/components/storefront/CartSheet";
 import ProductDialog from "../client/src/components/ProductDialog";
 import Checkout from "../client/src/pages/Checkout";
 import TableSession from "../client/src/pages/TableSession";
@@ -47,8 +47,8 @@ describe("sacolas como diálogo", () => {
     const opener = document.body.appendChild(document.createElement("button"));
     opener.focus();
     const onClose = vi.fn();
-    const view = render(createElement(CartPanel, { onClose, deliveryFeeCents: 0, onEdit: vi.fn() }));
-    const dialog = screen.getByRole("dialog", { name: /Sacola/ });
+    const view = render(createElement(CartSheet, { onClose, deliveryFeeCents: 0, minimumOrderCents: 0, onEdit: vi.fn() }));
+    const dialog = screen.getByRole("dialog", { name: "Seu pedido" });
     expect(dialog.contains(document.activeElement)).toBe(true);
     escape();
     expect(onClose).toHaveBeenCalled();
