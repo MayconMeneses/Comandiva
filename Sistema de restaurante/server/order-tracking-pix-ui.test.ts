@@ -4,12 +4,12 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Acompanhar o pedido: a etapa certa em cada forma de receber, e o Pix sempre fácil de copiar e nunca de pedido encerrado. */
-const { track, pix, copy } = vi.hoisted(() => ({ track: { data: undefined as unknown, error: null as unknown }, pix: vi.fn(), copy: vi.fn(async () => true) }));
+const { track, pix, copy } = vi.hoisted(() => ({ track: { data: undefined as unknown, error: null as unknown, isFetching: false }, pix: vi.fn(), copy: vi.fn(async () => true) }));
 vi.mock("@/components/WhatsAppButton", () => ({ whatsAppHref: () => null }));
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard: copy }));
 vi.mock("qrcode", () => ({ default: { toDataURL: async () => "data:image/png;base64,AA" } }));
 vi.mock("@/lib/trpc", () => ({ trpc: {
-  order: { track: { useQuery: () => ({ ...track, isFetching: false, refetch: vi.fn() }) }, createPixPayment: { useMutation: () => ({ isPending: false, error: null, mutate: pix }) } },
+  order: { track: { useQuery: () => ({ ...track, refetch: vi.fn() }) }, createPixPayment: { useMutation: () => ({ isPending: false, error: null, mutate: pix }) } },
   catalog: { settings: { useQuery: () => ({ data: undefined }) } },
 } }));
 
@@ -18,7 +18,7 @@ import OrderTracking from "../client/src/pages/OrderTracking";
 const order = (extra = {}) => ({ id: 1, status: "PREPARING", fulfillmentType: "DELIVERY", createdAt: 1, full: true, totalCents: 4500, items: [{ id: 1, quantity: 2, productName: "X-Burguer", lineTotalCents: 4000 }], history: [{ id: 1, status: "PENDING", createdAt: 1 }, { id: 2, status: "PREPARING", createdAt: 2 }], pixCharge: null, pixManual: null, regeneratePixCode: null, pixExpired: false, ...extra });
 const now = () => document.querySelector("[aria-current=step]")!.textContent;
 
-beforeEach(() => { window.scrollTo = vi.fn(); window.localStorage.clear(); track.error = null; track.data = [order()]; window.history.replaceState(null, "", "/acompanhar?telefone=88911112222"); });
+beforeEach(() => { window.scrollTo = vi.fn(); window.localStorage.clear(); track.error = null; track.isFetching = false; track.data = [order()]; window.history.replaceState(null, "", "/acompanhar?telefone=88911112222"); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("etapas do pedido", () => {
@@ -79,10 +79,28 @@ describe("Pix", () => {
   it("pedido que terminou some da tela, junto com o Pix que ainda estava nela", () => {
     track.data = [order({ pixCharge: { pixCopyPaste: "000201PIXCODIGO", expiresAt: Date.now() + 600000 } })];
     track.error = { message: "Não encontramos", data: { code: "NOT_FOUND" } };
+    track.isFetching = true;
     render(createElement(OrderTracking));
     expect(screen.getByText(/não está mais em andamento/)).toBeTruthy();
     expect(screen.queryByText("000201PIXCODIGO")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Procurando/)).toBeNull();
+    // Outro telefone é outra consulta: começa sem dados nem erro.
+    Object.assign(track, { data: undefined, error: null, isFetching: false });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar outro telefone" }));
+    expect((screen.getByLabelText("Telefone usado no pedido") as HTMLInputElement).value).toBe("");
+  });
+
+  it("trocar de pedido não deixa o aviso de copiado do Pix anterior", async () => {
+    const charge = (code: string) => ({ pixCharge: { pixCopyPaste: code, expiresAt: Date.now() + 600000 } });
+    track.data = [order(charge("PIX-A")), order({ id: 2, status: "OUT_FOR_DELIVERY", ...charge("PIX-B") })];
+    render(createElement(OrderTracking));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código Pix" }));
+    expect(await screen.findByText("Copiado")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Saiu para entrega/ }));
+    expect(screen.queryByText("Copiado")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código Pix" }));
+    expect(copy).toHaveBeenLastCalledWith("PIX-B");
   });
 });
 
